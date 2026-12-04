@@ -10,6 +10,7 @@
   ],
   "forbidden": [
     "bbg_fetch",
+    "factormodels",
     "goal_based_allocation",
     "optimalportfolios",
     "option_chain_analytics",
