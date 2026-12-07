@@ -30,7 +30,7 @@ linkcheck_retries = 3
 templates_path = ['_templates']
 autodoc_typehints = 'description'
 html_theme = 'furo'
-html_title = f'privateassets {release} - multi-factor PME for private assets'
+html_title = 'Private equity benchmarking in Python: PME and multi-factor alpha'
 
 
 # Each channel describes its own source revision and keeps its canonical URL.

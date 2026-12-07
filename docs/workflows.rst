@@ -1,10 +1,11 @@
 .. meta::
-   :description: Core privateassets workflows: KS-PME, Direct Alpha and vintage statistics, the
-      one-call multi-factor alpha estimator, NAV-implied returns, pooled-cohort extracts, shrinkage
-      factor loadings and the multi-factor deflator.
+   :description: Compare the inputs and outputs of KS-PME, Direct Alpha and multi-factor alpha.
+      Use Python examples to benchmark cash flows and estimate alpha by fund vintage.
 
-Core workflows
-==============
+.. _core-workflows:
+
+KS-PME, Direct Alpha and multi-factor alpha in Python
+=====================================================
 
 Author: `Artur Sepp <https://github.com/ArturSepp>`_ / First recorded:
 `2026-09-08 <https://github.com/ArturSepp/privateassets/commit/e9092d6160951fab1a7ccc814d994200bcdd4e48>`_.
@@ -12,23 +13,74 @@ Author: `Artur Sepp <https://github.com/ArturSepp>`_ / First recorded:
 Implemented in `privateassets <https://github.com/ArturSepp/privateassets>`_.
 Software citation: `CITATION.cff <https://github.com/ArturSepp/privateassets/blob/main/CITATION.cff>`_.
 
-Classical single-benchmark measures take a tidy cash-flow frame and a benchmark
-index level series:
+Choose a measure according to the benchmark and the unit you want to report.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 42 36
+
+   * - Measure and example
+     - Inputs
+     - Output
+   * - :ref:`Kaplan–Schoar PME <ks-pme-example>`
+     - Dated contributions and distributions, residual NAV and its date, benchmark total-return index levels
+     - Benchmark-relative multiple. A value of 1.00 means the fund matched the index.
+   * - :ref:`Direct Alpha <direct-alpha-example>`
+     - The same cash flows, residual NAV, valuation date and index levels
+     - Annualised geometric excess return relative to the index, expressed as a decimal.
+   * - :ref:`Multi-factor alpha <multi-factor-alpha-example>`
+     - Cash flows and NAVs by vintage, excess factor index levels and quarterly risk-free rates
+     - Annualised capital-weighted and per-vintage alpha, with factor loadings.
+
+.. _ks-pme-example:
+
+Kaplan–Schoar PME with one benchmark
+------------------------------------
+
+For a single vintage, ``cf`` contains dated cash flows with contributions signed negative.
+``nav`` is the residual value on ``nav_date``. Supply the benchmark as a date-indexed series
+of total-return index levels. The :doc:`offline quickstart <quickstart>` provides runnable inputs.
 
 .. code-block:: python
 
    import pandas as pd
-   from privateassets.matf import ks_pme, direct_alpha, compute_vintage_stats
+   from privateassets.matf import ks_pme
 
-   stats = compute_vintage_stats(cf=cash_flows, navs=navs)
    pme = ks_pme(cf_dates=cf['date'], cf_amounts=cf['amount'],
                 rvpi_nav=nav, rvpi_date=nav_date, bench_idx=benchmark_levels)
+
+.. _direct-alpha-example:
+
+Direct Alpha with the same benchmark
+------------------------------------
+
+Pass the same inputs to calculate the annualised return above the benchmark.
+For example, a result of ``0.02`` means a 2% geometric excess return per year.
+
+.. code-block:: python
+
+   from privateassets.matf import direct_alpha
+
    alpha = direct_alpha(cf_dates=cf['date'], cf_amounts=cf['amount'],
                         rvpi_nav=nav, rvpi_date=nav_date, bench_idx=benchmark_levels)
 
+For descriptive statistics across vintages, pass the full cash-flow and NAV panels.
 
-The whole estimator is one call. It returns every intermediate it computed, and
-writes nothing:
+.. code-block:: python
+
+   from privateassets.matf import compute_vintage_stats
+
+   stats = compute_vintage_stats(cf=cash_flows, navs=navs)
+
+.. _multi-factor-alpha-example:
+
+Multi-factor alpha from fund reporting
+--------------------------------------
+
+Supply daily excess factor index levels and a simple risk-free yield per quarter,
+indexed by quarter end. The example fits factor loadings using the
+:ref:`optional factors extra <install-factors>`. To use known exposures, supply ``beta=``.
+The result includes the intermediate estimates and their provenance.
 
 .. code-block:: python
 
