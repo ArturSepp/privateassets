@@ -23,7 +23,8 @@ class PaperPolicyTests(unittest.TestCase):
         self.write(".gitignore", (source / ".gitignore").read_text(encoding="utf-8"))
         self.write("papers/AGENTS.md", "Paper contract\n")
         self.write("papers/README.md", "Local paper index\n")
-        self.local_names = []
+        self.write("papers/__init__.py", "")
+        self.local_names = ["papers/AGENTS.md", "papers/README.md", "papers/__init__.py"]
         for paper in ("jfqa_matf_pme", "faj_application", "matf_alpha", "future_paper"):
             for name in ("README.md", ".gitignore", "paper/current.tex", "paper/current.pdf",
                          "drafts/v1/source.tex", "presentations/event/slides.pdf",
@@ -41,10 +42,10 @@ class PaperPolicyTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def test_only_shared_policy_documents_are_tracked(self) -> None:
+    def test_entire_papers_tree_is_ignored(self) -> None:
         """Ordinary staging cannot add any current or future paper content."""
         names = set(git(self.root, "ls-files").decode().splitlines())
-        self.assertEqual(names, {".gitignore", "papers/AGENTS.md", "papers/README.md"})
+        self.assertEqual(names, {".gitignore"})
         self.assertEqual(check_repository(self.root), [])
         self.assertEqual(check_repository(self.root, worktree=True), [])
 
@@ -60,7 +61,7 @@ class PaperPolicyTests(unittest.TestCase):
     def test_nested_exception_cannot_publish_a_paper(self) -> None:
         """Reopening the old public folder does not approve its code or summary."""
         path = self.root / ".gitignore"
-        self.write(".gitignore", path.read_text() + "\n!/papers/jfqa_matf_pme/\n")
+        self.write(".gitignore", path.read_text() + "\n!/papers/\n/papers/*\n!/papers/jfqa_matf_pme/\n")
         self.write("papers/jfqa_matf_pme/.gitignore", "!README.md\n!/replication/\n")
         git(self.root, "add", ".")
         self.assertTrue(any("protected material" in error for error in check_repository(self.root)))
@@ -68,7 +69,7 @@ class PaperPolicyTests(unittest.TestCase):
     def test_index_uses_staged_ignores(self) -> None:
         """Unstaged policy changes cannot silently change the index verdict."""
         path = self.root / ".gitignore"
-        self.write(".gitignore", path.read_text().replace("/papers/*\n", ""))
+        self.write(".gitignore", path.read_text().replace("/papers/\n", ""))
         self.assertEqual(check_repository(self.root), [])
         self.assertTrue(check_repository(self.root, worktree=True))
         git(self.root, "add", ".gitignore")
@@ -77,17 +78,26 @@ class PaperPolicyTests(unittest.TestCase):
     def test_missing_generic_protection_fails(self) -> None:
         """Detect missing folder protection before a future workspace exists."""
         path = self.root / ".gitignore"
-        self.write(".gitignore", path.read_text().replace("/papers/*\n", ""))
+        self.write(".gitignore", path.read_text().replace("/papers/\n", ""))
         git(self.root, "add", ".gitignore")
         self.assertTrue(any("missing default" in error for error in check_repository(self.root)))
+
+    def test_shared_documents_cannot_be_exempted(self) -> None:
+        """Reject the former exceptions before either file reaches the index."""
+        path = self.root / ".gitignore"
+        policy = path.read_text().replace("/papers/\n", "/papers/*\n!/papers/AGENTS.md\n!/papers/README.md\n")
+        self.write(".gitignore", policy)
+        git(self.root, "add", ".gitignore")
+        errors = check_repository(self.root)
+        for name in ("papers/AGENTS.md", "papers/README.md"):
+            self.assertIn(f"missing default ignore protection: {name}", errors)
 
     def test_wildcard_exception_cannot_publish_a_paper(self) -> None:
         """Nested wildcard exceptions remain invalid even when force-staged."""
         self.write("papers/jfqa_matf_pme/.gitignore", "!/paper/*.tex\n")
         git(self.root, "add", "-f", "papers/jfqa_matf_pme/.gitignore")
         errors = check_repository(self.root)
-        self.assertTrue(any("protected material" in error for error in errors))
-        self.assertTrue(any("exact publication" in error for error in errors))
+        self.assertIn("protected material is tracked: papers/jfqa_matf_pme/.gitignore", errors)
 
     def test_untracking_preserves_local_file(self) -> None:
         """Removing a paper from the index leaves its working copy intact."""

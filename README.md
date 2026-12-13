@@ -137,8 +137,7 @@ index, Direct Alpha, KS-PME and the generalised PME of Korteweg and Nagel charge
 exposure and credit everything else to skill. `privateassets` replaces the single index by a
 tradable multi-factor deflator whose loadings are estimated from the fund's own NAV-implied,
 unsmoothed returns, point-in-time at every quarter end, and reports the classical measures next
-to the multi-factor result on the same cash flows. The methods paper is in preparation; its
-workspace is local by policy ([paper index](papers/README.md)).
+to the multi-factor result on the same cash flows. The methods paper is in preparation.
 
 | Paper | Implemented analytics | Where |
 |---|---|---|
