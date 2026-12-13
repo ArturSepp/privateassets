@@ -65,9 +65,10 @@ pin to it.
 
 ## Paper workspace policy (PrivateAssets override)
 
-- Follow `papers/AGENTS.md` for the six-section layout. Every paper workspace is
-  entirely local and ignored, including summaries, replication code and tests.
-  Only the shared `papers/AGENTS.md` and `papers/README.md` remain tracked.
+- Keep the entire `papers/` directory local and ignored, including its policy
+  and index documents. Never force-add files from this directory.
+- Use `paper/`, `drafts/`, `presentations/`, `private/`, `replication/` and
+  `agents/` under each `papers/<paper_id>/` workspace.
 - All paper input data stays ignored, preserving DATA_README.md. Do not move or
   publish root `data/`, `projects/`, LP records or licensed-data estimates.
 - Paper-specific agent reports and prior-art audits belong in ignored
@@ -84,7 +85,7 @@ pin to it.
 src/privateassets/      PUBLIC package. Estimator core only.
   matf/                 the method: PME measures, deflator, panel MLE
 tests/                  pytest suite and the synthetic panel
-papers/                 Local paper workspaces; only shared policy/index documents are tracked.
+papers/                 PRIVATE, git-ignored. Local paper workspaces and supporting documents.
 data/                   PRIVATE, git-ignored. Licensed inputs.
 outputs/                git-ignored. Generated artifacts.
 projects/               PRIVATE, git-ignored. Mandate engagements.

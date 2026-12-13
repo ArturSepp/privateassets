@@ -10,10 +10,13 @@ import tempfile
 import zipfile
 
 
-# No individual paper workspace is currently approved for publication.
-PUBLIC_PAPERS: set[str] = set()
+PRIVATE_ROOTS = {"agents", "data", "papers", "projects"}
 
 PROBES = (
+    "papers/",
+    "papers/AGENTS.md",
+    "papers/README.md",
+    "papers/__init__.py",
     "papers/unapproved_paper/replication/reproduce.py",
     "papers/jfqa_matf_pme/drafts/v1/paper.tex",
     "papers/jfqa_matf_pme/private/referee.txt",
@@ -57,70 +60,26 @@ def selected_files(root: Path, worktree: bool) -> list[str]:
 
 
 def protected(name: str) -> bool:
-    """Identify private sections even if a nested ignore rule reopens them."""
-    parts = PurePosixPath(name).parts
-    lower = [part.casefold() for part in parts]
-    if lower[0] in {"agents", "data", "projects"}:
-        return True
-    if lower[0] != "papers":
-        return False
-    if len(parts) >= 3 and parts[1] not in PUBLIC_PAPERS:
-        return True
-    if len(parts) == 2 and parts[1] not in {"AGENTS.md", "README.md", "__init__.py"}:
-        return True
-    if len(lower) >= 4 and lower[2:4] == ["replication", "data"]:
-        return True
-    directories = lower[1:-1]
-    return bool(set(directories) & {"private", "drafts", "agents"}) or any(
-        directories[i:i + 2] == ["data", "local"] for i in range(len(directories))
-    )
+    """Reject private trees even when files were force-added."""
+    return PurePosixPath(name).parts[0].casefold() in PRIVATE_ROOTS
 
 
 def check_repository(root: Path, worktree: bool = False) -> list[str]:
     """Evaluate paths against an isolated copy of the selected ignore policy."""
     names = selected_files(root, worktree)
     errors = [f"protected material is tracked: {name}" for name in names if protected(name)]
-    paper_names = [name for name in names if name.casefold().startswith("papers/")]
-    approved_files = set()
-    if "papers/AGENTS.md" not in names:
-        errors.append("papers/AGENTS.md is missing from the selected files")
     with tempfile.TemporaryDirectory(prefix="pa-paper-policy-") as directory:
         fixture = Path(directory)
         git(fixture, "init", "-q")
-        for name in names:
-            if PurePosixPath(name).name != ".gitignore":
-                continue
-            contents = (root / name).read_bytes() if worktree else git(root, "show", f":{name}")
-            destination = fixture / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(contents)
-            for line in contents.decode("utf-8-sig").splitlines():
-                if line.startswith("!") and not line.endswith("/"):
-                    if not any(character in line for character in "*?["):
-                        approved_files.add((PurePosixPath(name).parent / line[1:].lstrip("/"))
-                                           .as_posix())
-                if line.startswith("!") and any(
-                    section in line for section in ("paper/", "presentations/", "replication/data/")
-                ):
-                    if any(character in line for character in "*?["):
-                        errors.append(f"use exact publication exceptions in {name}: {line}")
-        candidates = paper_names + list(PROBES)
-        data = ("\0".join(candidates) + "\0").encode("utf-8")
+        # The root policy must protect private trees even in a fresh checkout.
+        if ".gitignore" in names:
+            contents = (root / ".gitignore").read_bytes() if worktree else git(root, "show", ":.gitignore")
+            (fixture / ".gitignore").write_bytes(contents)
+        data = ("\0".join(PROBES) + "\0").encode("utf-8")
         ignored = set(git(fixture, "check-ignore", "--no-index", "-z", "--stdin", data=data)
                       .decode("utf-8").split("\0")) - {""}
-        errors.extend(f"indexed paper file violates ignore policy: {name}"
-                      for name in paper_names if name in ignored)
         errors.extend(f"missing default ignore protection: {name}"
                       for name in PROBES if name not in ignored)
-    for name in paper_names:
-        parts = PurePosixPath(name).parts
-        if len(parts) >= 4 and (parts[2].casefold() in {"paper", "presentations"}
-                                 or parts[2:4] == ("replication", "data")):
-            if name not in approved_files:
-                errors.append(f"publication file needs an exact exception: {name}")
-        if len(parts) == 3 and name.endswith(".py"):
-            if parts[-1] != "__init__.py":
-                errors.append(f"paper code belongs in replication/: {name}")
     return errors
 
 
@@ -139,7 +98,7 @@ def check_artifacts(directory: Path) -> list[str]:
             with tarfile.open(path) as archive:
                 names = archive.getnames()
         for name in names:
-            if {part.casefold() for part in PurePosixPath(name).parts} & {"papers", "agents", "data", "projects", "outputs"}:
+            if {part.casefold() for part in PurePosixPath(name).parts} & (PRIVATE_ROOTS | {"outputs"}):
                 errors.append(f"research workspace shipped in {path.name}: {name}")
     return errors
 
