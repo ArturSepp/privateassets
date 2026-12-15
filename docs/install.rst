@@ -23,7 +23,7 @@ Try the :doc:`offline KS-PME quickstart <quickstart>` to check the installation 
 synthetic cash flows. The core package supports KS-PME, Direct Alpha and deflator pricing
 with supplied factor exposures.
 
-The current development branch requires Python 3.11 or newer, matching QIS's
+The current development branch requires Python 3.11.5 or newer, matching QIS's
 supported Python range. This minimum will ship in the next privateassets release;
 older releases retain their published Python requirements.
 
