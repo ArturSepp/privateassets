@@ -4,8 +4,8 @@
 
 ### Changed
 
-- Raised the minimum supported Python version to 3.11, aligning package metadata,
-  CI and lowest-direct dependency tests with QIS. Regenerated the dependency lock.
+- Raised the minimum supported Python version to 3.11.5 so dependency updates
+  can resolve QIS 6.1 and later. Regenerated the dependency lock.
 - The optional `factors` extra now requires `factorlasso>=1.0.4.post1`, the first
   verified MIT FactorLasso release. Core installs remain independent of the
   optional estimator. Historical GPL releases retain their licences; numerical
