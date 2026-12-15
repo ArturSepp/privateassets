@@ -1892,7 +1892,7 @@ wheels = [
 
 [[package]]
 name = "qis"
-version = "6.0.4"
+version = "6.3.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "matplotlib" },
@@ -1907,9 +1907,9 @@ dependencies = [
     { name = "seaborn" },
     { name = "statsmodels" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a6/69/f08758a7f6be6f24c6e35064b89da69511eb2207505b9dfd46c4a459be05/qis-6.0.4.tar.gz", hash = "sha256:8c7a2f9ce8d385af2052aa5e3b4873388136618ab2c54f0dc9608405d7f23e81", size = 1529898, upload-time = "2026-11-11T22:14:48.611Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/36/30/d221d11d7ddc67c45fe6f4ccadcae9e53c09a69bd9aa80d2c744c526ece8/qis-6.3.4.tar.gz", hash = "sha256:a498d35feb27b03946fb2016d57853a4bed37e3395a2966454ddba51fbd85789", size = 1709695, upload-time = "2026-12-06T11:46:52.987Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/ef/9282f8fd7bf2fa087a67a592d6593a8809c0234153c5421e91620197bf60/qis-6.0.4-py3-none-any.whl", hash = "sha256:83a665b056de300b49cc99d5cd1436d5d976e76389ad5ba7deacc5ade063c314", size = 1855144, upload-time = "2026-11-11T22:14:46.728Z" },
+    { url = "https://files.pythonhosted.org/packages/49/f4/4e594ab45b1eae9b81d0ae3ab9cbf15467935e9ba8c97e60daad0d09ce1d/qis-6.3.4-py3-none-any.whl", hash = "sha256:627f79bdea7e73a581699bd74db96ac5bcb39b7e29a6660d965fceccacf3c1cd", size = 2067607, upload-time = "2026-12-06T11:46:51.083Z" },
 ]
 
 [[package]]
