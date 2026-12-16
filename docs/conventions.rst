@@ -20,8 +20,11 @@ Software citation: `CITATION.cff <https://github.com/ArturSepp/privateassets/blo
 - Day counts are ACT/365.25 throughout.
 - A cash-flow date before the factor panel starts returns NaN. It is not pinned
   to the first quarter end.
-- There is one covariance path, ``rolling_factor_covar``, which delegates to
-  ``qis.estimate_rolling_ewma_covar`` at a 60-month span. The 36-month
-  full-window-mean variant that shipped in 0.1.0 is gone.
+- FactorLasso estimates covariances. The default span is 60 months.
+  The deflator consumes quarterly matrices in factor order. The supplied
+  path must cover each required payment close after the first estimate.
+- Missing benchmark levels, stale NAVs and missing required quarterly
+  factors or rates invalidate affected prices. Same-day marks are
+  post-settlement. The default maximum factor close age is four days.
 - One panel, one reporting frequency. Every return spans exactly one period,
   and nothing is forward-filled or interpolated.

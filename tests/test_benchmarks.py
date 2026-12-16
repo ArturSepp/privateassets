@@ -9,6 +9,8 @@ to correct, so they are not decoration.
 """
 
 # packages
+from importlib.util import find_spec
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -21,6 +23,8 @@ from privateassets.matf import (
 from tests.synthetic_data import make_factor_levels, make_rf_quarterly
 
 RF_SIMPLE_QUARTERLY = 0.0125  # 5% a year, large enough that a double subtraction shows
+
+needs_provider = pytest.mark.skipif(find_spec('factorlasso') is None, reason='needs [factors]')
 
 
 def _panel(rf_quarterly: float = RF_SIMPLE_QUARTERLY):
@@ -100,6 +104,7 @@ def test_kn24_rejects_misaligned_arrays():
                                 cum_rf[:-1], quarter_ends, 1.0, 0.04)
 
 
+@needs_provider
 def test_sdf_recovers_the_equity_premium_from_an_excess_series():
     """gamma = mu / sigma^2, and mu must be the premium, not the premium minus rf.
 
@@ -119,6 +124,7 @@ def test_sdf_recovers_the_equity_premium_from_an_excess_series():
     assert gamma * sigma2 == pytest.approx(premium, abs=0.004)
 
 
+@needs_provider
 def test_calibrated_sdf_prices_the_risk_free_asset_and_the_market():
     """E[M R] = 1 for both, which is what pins delta and gamma.
 
@@ -139,6 +145,7 @@ def test_calibrated_sdf_prices_the_risk_free_asset_and_the_market():
     assert float(np.mean(m * np.exp(total_annual))) == pytest.approx(1.0, abs=0.02)
 
 
+@needs_provider
 def test_gpme_deflator_uses_the_total_market_return():
     """The kernel must see rf + excess, matching the delta it was calibrated with."""
     quarter_ends, cum_ex, cum_rf, excess, rf = _panel()
@@ -151,6 +158,7 @@ def test_gpme_deflator_uses_the_total_market_return():
     assert out[0] == pytest.approx(float(np.exp(gamma * r_total - delta * horizon)))
 
 
+@needs_provider
 def test_gpme_deflator_rises_with_the_market():
     """A higher market path discounts a payoff less, so the deflator increases."""
     quarter_ends, cum_ex, cum_rf, excess, rf = _panel()
@@ -165,8 +173,19 @@ def test_gpme_deflator_rises_with_the_market():
     assert lifted[0] > base[0]
 
 
+@needs_provider
 def test_sdf_params_reject_a_degenerate_sample():
     with pytest.raises(ValueError, match='at least 2 observations'):
         kn16_sdf_params(pd.Series([0.01]), pd.Series([0.01]))
     with pytest.raises(ValueError, match='variance must exceed'):
         kn16_sdf_params(pd.Series([0.01] * 10), pd.Series([0.01] * 10))
+
+
+def test_benchmark_deflators_reject_interior_and_terminal_gaps() -> None:
+    grid = pd.date_range('2020-03-31', periods=4, freq='QE')
+    dates = [grid[-1], grid[-1] + pd.offsets.QuarterEnd()]
+    for func in (kn24_benchmark_deflator, kn16_gpme_deflator):
+        assert np.isnan(func(dates, grid[0], np.zeros(4), np.zeros(4), grid, 1., .1)[1])
+        rates = np.array([0., np.nan, .02, .03])
+        assert np.isnan(func(dates, grid[0], np.zeros(4), rates, grid, 1., .1)[0])
+        assert np.isnan(func(dates, grid[0], np.zeros(3), np.zeros(3), grid.delete(1), 1., .1)[0])

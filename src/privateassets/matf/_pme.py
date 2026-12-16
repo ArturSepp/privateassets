@@ -14,9 +14,13 @@ input data ships with the package. See DATA_README.md.
 from __future__ import annotations
 import numpy as np
 import pandas as pd
+from dataclasses import dataclass
 from pathlib import Path
 from scipy.optimize import brentq
 from typing import Callable, Dict, List, Optional, Tuple, Union
+
+# qis / project
+from privateassets.matf._ledger import coverage, terminal, validated_ledger
 
 # Column names of the tidy cash-flow and NAV frames every function here consumes.
 CF_COLUMNS = ['fund', 'vintage_label', 'date', 'amount', 'kind']
@@ -32,6 +36,24 @@ def _canonical_fund_name(s: str) -> str:
 def _short_label(fund_name: str) -> str:
     """drop the legal suffix to give a compact vintage label."""
     return fund_name.replace(', L.P.', '').strip()
+
+
+def _workbook_rows(df: pd.DataFrame, fund: str, date: str, amount: str, is_nav: bool) -> pd.DataFrame:
+    """retain missing marks and reject partially unreadable ledger entries at source."""
+    df = df.replace(r'^\s*$', np.nan, regex=True).dropna(subset=[fund, date, amount], how='all').copy()
+    dates = pd.to_datetime(df[date], errors='coerce')
+    values = pd.to_numeric(df[amount], errors='coerce').astype(float)
+    invalid = df[fund].isna() | dates.isna() | (~np.isfinite(values) & df[amount].notna())
+    invalid |= (values < 0.) if is_nav else values.isna()
+    if 'event_id' in df:
+        invalid |= df.event_id.notna() & df.duplicated([fund, 'event_id'])
+    if invalid.any():
+        i = df.index[invalid][0]
+        raise ValueError(f"row {i + 2}: invalid or duplicate entry for {df.at[i, fund]!r}, "
+                         f"{date}={df.at[i, date]!r}, {amount}={df.at[i, amount]!r}")
+    df[date] = dates
+    df[amount] = values
+    return df
 
 
 def load_cash_flows(path: Union[str, Path],
@@ -62,14 +84,12 @@ def load_cash_flows(path: Union[str, Path],
     """
     canon = canonicalizer if canonicalizer is not None else _canonical_fund_name
     label = labeler if labeler is not None else _short_label
-    df = pd.read_excel(path, sheet_name=sheet)
+    df = pd.read_excel(path, sheet_name=sheet, keep_default_na=False)
     missing = [c for c in (fund_col, date_col, amount_col) if c not in df.columns]
     if missing:
         raise ValueError(f"sheet {sheet!r} of {path} is missing columns {missing}; "
                          f"got {list(df.columns)}")
-    df = df.dropna(subset=[fund_col])
-    df[date_col] = pd.to_datetime(df[date_col], errors='coerce')
-    df = df.dropna(subset=[date_col, amount_col]).copy()
+    df = _workbook_rows(df, fund_col, date_col, amount_col, False)
     df['fund'] = df[fund_col].apply(canon)
     df['vintage_label'] = df['fund'].apply(label)
     df['date'] = df[date_col]
@@ -105,14 +125,12 @@ def load_navs(path: Union[str, Path],
     """
     canon = canonicalizer if canonicalizer is not None else _canonical_fund_name
     label = labeler if labeler is not None else _short_label
-    df = pd.read_excel(path, sheet_name=sheet)
+    df = pd.read_excel(path, sheet_name=sheet, keep_default_na=False)
     missing = [c for c in (fund_col, date_col, nav_col) if c not in df.columns]
     if missing:
         raise ValueError(f"sheet {sheet!r} of {path} is missing columns {missing}; "
                          f"got {list(df.columns)}")
-    df = df.dropna(subset=[fund_col])
-    df[date_col] = pd.to_datetime(df[date_col], errors='coerce')
-    df = df.dropna(subset=[date_col, nav_col]).copy()
+    df = _workbook_rows(df, fund_col, date_col, nav_col, True)
     df['fund'] = df[fund_col].apply(canon)
     df['vintage_label'] = df['fund'].apply(label)
     df['date'] = df[date_col]
@@ -172,11 +190,108 @@ def xirr(dates: pd.Series,
         return float('nan')
 
 
+@dataclass(frozen=True)
+class _Comparison:
+    """one common quote selection and eligibility decision for all classical measures."""
+
+    dates: pd.DatetimeIndex
+    amounts: np.ndarray
+    nav: float
+    quotes: pd.DatetimeIndex
+    levels: np.ndarray
+    reason: str
+    failure: int | None
+
+    def price(self, measures: tuple[str, ...]) -> dict:
+        result = dict(ks=np.nan, alpha=np.nan, ln_pme=np.nan, shadow_nav=np.nan, shadow_negative=False)
+        if self.reason != 'priced':
+            return result
+        levels = self.levels[:-1]
+        grown = self.amounts * (self.levels[-1] / levels)
+        if 'ks' in measures:
+            calls = -grown[grown < 0].sum()
+            if calls > 0:
+                result['ks'] = float((grown[grown > 0].sum() + self.nav) / calls)
+        if 'alpha' in measures:
+            result['alpha'] = xirr(pd.Series(self.dates), pd.Series(np.append(grown, self.nav)))
+        if 'shadow' in measures:
+            # Detect a short position at the end of each simultaneous settlement.
+            # Keep gross cash legs intact for multiples and for dated pricing.
+            units = np.cumsum(-self.amounts / levels)[~self.dates[:-1].duplicated(keep='last')]
+            negative = np.flatnonzero(units < 0)
+            result['shadow_negative'] = bool(len(negative))
+            if len(units):
+                shadow = float(units[negative[0] if len(negative) else -1] * self.levels[-1])
+                result['shadow_nav'] = shadow
+                if shadow > 0:
+                    result['ln_pme'] = self.nav / shadow
+        return result
+
+    def report(self, label: str) -> dict:
+        values = self.price(('ks', 'alpha', 'shadow'))
+        i = self.failure
+        call = -min(self.amounts[i], 0.) if i is not None and i < len(self.amounts) else 0.
+        shadow = self.reason
+        if shadow == 'priced' and not np.isfinite(values['ln_pme']):
+            shadow = 'negative_shadow' if values['shadow_negative'] else 'zero_shadow'
+        return {f'KS_PME_{label}': values['ks'], f'Direct_Alpha_{label}': values['alpha'],
+                f'LN_PME_{label}': values['ln_pme'], f'shadow_negative_{label}': values['shadow_negative'],
+                f'reason_{label}': self.reason, f'ln_reason_{label}': shadow,
+                f'alpha_reason_{label}': ('no_root' if self.reason == 'priced'
+                                          and not np.isfinite(values['alpha']) else self.reason),
+                f'failed_date_{label}': self.dates[i] if i is not None else pd.NaT,
+                f'excluded_call_{label}': call, f'quote_dates_{label}': tuple(self.quotes),
+                f'quote_ages_days_{label}': tuple((self.dates - self.quotes).days)}
+
+
+def _comparison(cf_dates: pd.Series, cf_amounts: pd.Series, nav: float, nav_date: pd.Timestamp,
+                benchmark: pd.Series, max_age: int | None) -> _Comparison:
+    """choose the actual prior quote, including invalid observations that Series.asof skips."""
+    if len(cf_dates) != len(cf_amounts):
+        raise ValueError("cf_dates and cf_amounts must align")
+    if max_age is not None and (isinstance(max_age, bool) or not isinstance(max_age, (int, np.integer))
+                                or max_age < 0):
+        raise ValueError("max_quote_age_days must be a nonnegative integer or None")
+    if (not isinstance(benchmark.index, pd.DatetimeIndex) or benchmark.index.hasnans
+            or not benchmark.index.is_unique):
+        raise ValueError("benchmark must have a unique DatetimeIndex with no missing dates")
+    dates = pd.DatetimeIndex(cf_dates)
+    amounts = np.asarray(cf_amounts, dtype=float)
+    if dates.hasnans or not np.isfinite(amounts).all():
+        raise ValueError("cash-flow dates and amounts must be present and finite")
+    order = np.argsort(dates, kind='stable')
+    dates, amounts = dates[order], amounts[order]
+    nav_date = pd.Timestamp(nav_date)
+    cutoff = max(dates[-1], nav_date) if len(dates) else nav_date
+    dates = dates.append(pd.DatetimeIndex([cutoff]))
+    bench = benchmark.sort_index()
+    indices = bench.index.get_indexer(dates, method='pad')
+    quotes = bench.index.take(indices, fill_value=pd.NaT)
+    levels = bench.reindex(quotes).to_numpy(dtype=float, na_value=np.nan)
+    reason, failure = 'priced', None
+    if not np.isfinite(nav) or pd.isna(nav_date):
+        reason, failure = 'missing_nav', len(amounts)
+    elif nav_date < cutoff:
+        reason, failure = 'stale_nav', len(amounts)
+    elif nav < 0:
+        raise ValueError("residual NAV must be nonnegative")
+    else:
+        stale = (dates - quotes).days > max_age if max_age is not None else np.zeros(len(dates), bool)
+        bad = np.flatnonzero(~np.isfinite(levels) | (levels <= 0) | stale)
+        if len(bad):
+            failure = int(bad[0])
+            reason = ('missing_quote' if indices[failure] < 0 else
+                      'stale_quote' if stale[failure] else 'invalid_quote')
+    return _Comparison(dates, amounts, nav, quotes, levels, reason, failure)
+
+
 def ks_pme(cf_dates: pd.Series,
            cf_amounts: pd.Series,
            rvpi_nav: float,  # residual NAV at rvpi_date, 0.0 if fully realised
            rvpi_date: pd.Timestamp,
            bench_idx: pd.Series,  # benchmark total-return index level, indexed by date
+           *,
+           max_quote_age_days: int | None = None,  # prior close limit, calendar days
            ) -> float:
     """Kaplan-Schoar PME: benchmark-discounted wealth multiple.
 
@@ -191,36 +306,14 @@ def ks_pme(cf_dates: pd.Series,
         rvpi_date: date of the residual NAV.
         bench_idx: benchmark index levels. Looked up with ``asof``, so a level is
             not required on every cash-flow date.
+        max_quote_age_days: reject older quotes. None leaves quote age unrestricted.
 
     Returns:
         The PME ratio, or NaN if the benchmark has no level at the terminal date
         or contributions are zero.
     """
-    if len(cf_dates) != len(cf_amounts):
-        raise ValueError(f"cf_dates and cf_amounts must align, "
-                         f"got {len(cf_dates)} and {len(cf_amounts)}")
-    bench_idx = bench_idx.sort_index()
-    terminal = max(pd.Timestamp(cf_dates.max()), pd.Timestamp(rvpi_date))
-    i_terminal = bench_idx.asof(terminal)
-    if pd.isna(i_terminal):
-        return float('nan')
-
-    fv_contrib = 0.0
-    fv_distrib = 0.0
-    for d, a in zip(cf_dates, cf_amounts, strict=True):
-        i_t = bench_idx.asof(d)
-        if pd.isna(i_t) or i_t == 0:
-            continue
-        factor = i_terminal / i_t
-        if a < 0:
-            fv_contrib += -a * factor
-        else:
-            fv_distrib += a * factor
-
-    if rvpi_nav > 0:
-        fv_distrib += rvpi_nav  # already at the terminal date, factor is 1
-
-    return fv_distrib / fv_contrib if fv_contrib > 0 else float('nan')
+    comparison = _comparison(cf_dates, cf_amounts, rvpi_nav, rvpi_date, bench_idx, max_quote_age_days)
+    return comparison.price(('ks',))['ks']
 
 
 def direct_alpha(cf_dates: pd.Series,
@@ -228,6 +321,8 @@ def direct_alpha(cf_dates: pd.Series,
                  rvpi_nav: float,  # residual NAV at rvpi_date
                  rvpi_date: pd.Timestamp,
                  bench_idx: pd.Series,  # benchmark total-return index level
+                 *,
+                 max_quote_age_days: int | None = None,  # prior close limit, calendar days
                  ) -> float:
     """Direct Alpha (Gredil-Griffiths-Stucke 2014): annualised excess return.
 
@@ -241,33 +336,13 @@ def direct_alpha(cf_dates: pd.Series,
         rvpi_nav: residual NAV carried at ``rvpi_date``.
         rvpi_date: date of the residual NAV.
         bench_idx: benchmark index levels, looked up with ``asof``.
+        max_quote_age_days: reject older quotes. None leaves quote age unrestricted.
 
     Returns:
         The annualised excess return, or NaN if it cannot be bracketed.
     """
-    if len(cf_dates) != len(cf_amounts):
-        raise ValueError(f"cf_dates and cf_amounts must align, "
-                         f"got {len(cf_dates)} and {len(cf_amounts)}")
-    bench_idx = bench_idx.sort_index()
-    terminal = max(pd.Timestamp(cf_dates.max()), pd.Timestamp(rvpi_date))
-    i_terminal = bench_idx.asof(terminal)
-    if pd.isna(i_terminal):
-        return float('nan')
-
-    deflated_dates: List[pd.Timestamp] = []
-    deflated_amts: List[float] = []
-    for d, a in zip(cf_dates, cf_amounts, strict=True):
-        i_t = bench_idx.asof(d)
-        if pd.isna(i_t) or i_t == 0:
-            continue
-        deflated_dates.append(d)
-        deflated_amts.append(a * (i_terminal / i_t))
-
-    if rvpi_nav > 0:
-        deflated_dates.append(terminal)
-        deflated_amts.append(rvpi_nav)
-
-    return xirr(pd.Series(deflated_dates), pd.Series(deflated_amts))
+    comparison = _comparison(cf_dates, cf_amounts, rvpi_nav, rvpi_date, bench_idx, max_quote_age_days)
+    return comparison.price(('alpha',))['alpha']
 
 
 def long_nickels_pme(cf_dates: pd.Series,
@@ -275,6 +350,8 @@ def long_nickels_pme(cf_dates: pd.Series,
                      rvpi_nav: float,  # residual NAV at rvpi_date
                      rvpi_date: pd.Timestamp,
                      bench_idx: pd.Series,  # benchmark total-return index level
+                     *,
+                     max_quote_age_days: int | None = None,  # prior close limit, calendar days
                      ) -> Dict[str, Union[float, bool]]:
     """Long-Nickels PME: residual NAV against a shadow benchmark position.
 
@@ -292,40 +369,23 @@ def long_nickels_pme(cf_dates: pd.Series,
         rvpi_nav: residual NAV carried at ``rvpi_date``.
         rvpi_date: date of the residual NAV.
         bench_idx: benchmark index levels, looked up with ``asof``.
+        max_quote_age_days: reject older quotes. None leaves quote age unrestricted.
 
     Returns:
         Dict with ``ln_pme``, ``shadow_nav`` and ``shadow_negative``. ``ln_pme``
         is NaN when the shadow position is not strictly positive.
     """
-    if len(cf_dates) != len(cf_amounts):
-        raise ValueError(f"cf_dates and cf_amounts must align, "
-                         f"got {len(cf_dates)} and {len(cf_amounts)}")
-    bench_idx = bench_idx.sort_index()
-    units = 0.0
-    shadow_negative = False
-    for d, a in zip(cf_dates, cf_amounts, strict=True):
-        i_t = bench_idx.asof(d)
-        if pd.isna(i_t) or i_t == 0:
-            continue
-        units += -a / i_t  # contribution adds units, distribution removes them
-        if units < 0:
-            shadow_negative = True
-            break
-
-    terminal = max(pd.Timestamp(cf_dates.max()), pd.Timestamp(rvpi_date))
-    i_terminal = bench_idx.asof(terminal)
-    shadow_nav = units * i_terminal if not pd.isna(i_terminal) else float('nan')
-    ln_pme = rvpi_nav / shadow_nav if (shadow_nav and shadow_nav > 0) else float('nan')
-    return {
-        'ln_pme': ln_pme,
-        'shadow_nav': float(shadow_nav) if not pd.isna(shadow_nav) else float('nan'),
-        'shadow_negative': shadow_negative,
-    }
+    comparison = _comparison(cf_dates, cf_amounts, rvpi_nav, rvpi_date, bench_idx, max_quote_age_days)
+    values = comparison.price(('shadow',))
+    return {k: values[k] for k in ('ln_pme', 'shadow_nav', 'shadow_negative')}
 
 
 def compute_vintage_stats(cf: pd.DataFrame,
                           navs: pd.DataFrame,
                           labeler: Optional[Callable[[str], str]] = None,  # default: _short_label
+                          *,
+                          benchmarks: dict[str, pd.Series] | None = None,  # labelled total return indices
+                          max_quote_age_days: int | None = None,  # maximum prior-close age
                           ) -> pd.DataFrame:
     """per-vintage cash-flow statistics, computed without a benchmark.
 
@@ -333,6 +393,8 @@ def compute_vintage_stats(cf: pd.DataFrame,
         cf: tidy cash-flow frame with columns ``CF_COLUMNS``.
         navs: tidy NAV frame with columns ``NAV_COLUMNS``.
         labeler: maps a fund name to its vintage label.
+        benchmarks: optionally price the same ledger against each named index.
+        max_quote_age_days: maximum calendar age of a prior close, None for no limit.
 
     Returns:
         One row per fund carrying DPI, RVPI, TVPI, the net IRR computed with the
@@ -346,35 +408,37 @@ def compute_vintage_stats(cf: pd.DataFrame,
     if missing:
         raise ValueError(f"cf is missing columns {missing}; got {list(cf.columns)}")
     label = labeler if labeler is not None else _short_label
+    cf, navs = validated_ledger(cf, navs)
     rows = []
     for fund, g in cf.groupby('fund', sort=False):
-        g = g.sort_values('date')
+        g = g.sort_values('date', kind='stable')
         contrib = -g.loc[g['amount'] < 0, 'amount'].sum()
         distrib = g.loc[g['amount'] > 0, 'amount'].sum()
 
-        nav_g = navs[navs['fund'] == fund].sort_values('date')
-        if len(nav_g):
-            last = nav_g.iloc[-1]
-            rvpi_nav = float(last['nav'])
-            rvpi_date = pd.Timestamp(last['date'])
-        else:
-            rvpi_nav = 0.0
-            rvpi_date = g['date'].max()
-
-        irr_dates = pd.concat([g['date'], pd.Series([max(g['date'].max(), rvpi_date)])],
-                              ignore_index=True)
-        irr_amts = pd.concat([g['amount'], pd.Series([rvpi_nav])], ignore_index=True)
-        net_irr = xirr(irr_dates, irr_amts)
+        mark = terminal(g, navs[navs['fund'] == fund])
+        rvpi_nav = mark.residual
+        net_irr = np.nan
+        if np.isfinite(rvpi_nav):
+            net_irr = xirr(pd.concat([g.date, pd.Series([mark.cutoff])], ignore_index=True),
+                           pd.concat([g.amount, pd.Series([rvpi_nav])], ignore_index=True))
+        comparisons = {}
+        for name, index in (benchmarks or {}).items():
+            comparison = _comparison(g.date, g.amount, rvpi_nav, mark.cutoff, index, max_quote_age_days)
+            comparisons.update(comparison.report(name))
+            comparisons[f'quote_age_checked_{name}'] = max_quote_age_days is not None
+            if not np.isfinite(rvpi_nav):
+                for reason in ('reason', 'alpha_reason', 'ln_reason'):
+                    comparisons[f'{reason}_{name}'] = mark.status
 
         rows.append({
             'fund': fund,
             'vintage_label': label(fund),
             'first_call': g.loc[g['amount'] < 0, 'date'].min(),
-            'last_cf': g['date'].max(),
-            'last_nav_date': rvpi_date,
+            **mark.fields(),
+            **comparisons,
+            'max_quote_age_days': max_quote_age_days,
             'contributions': contrib,
             'distributions': distrib,
-            'rvpi_nav': rvpi_nav,
             'DPI': distrib / contrib if contrib > 0 else np.nan,
             'RVPI': rvpi_nav / contrib if contrib > 0 else np.nan,
             'TVPI': (distrib + rvpi_nav) / contrib if contrib > 0 else np.nan,
@@ -404,25 +468,61 @@ def cap_weighted_aggregates(stats: pd.DataFrame,
 
     Returns:
         One row per benchmark with the vintage count, total contributions, and
-        both capital-weighted measures.
+        both capital-weighted measures. The common columns intersect the paired
+        KS and Direct Alpha samples across all requested benchmarks. Optional
+        Long–Nickels coverage is reported independently of this intersection.
 
     Raises:
         ValueError: if a benchmark's columns are absent from ``stats``.
     """
     rows = []
-    mature = stats[stats['DPI'] > dpi_threshold].dropna(subset=['contributions']).copy()
+    capital = stats['contributions'].astype(float)
+    policy = np.isfinite(stats.DPI) & (stats.DPI > dpi_threshold) & (capital > 0)
+    terminal_ok = np.isfinite(stats['rvpi_nav']) if 'rvpi_nav' in stats else True
+    pairs = {}
+    common = pd.Series(True, index=stats.index)
     for lbl in bench_labels:
         ks_col, da_col = f'KS_PME_{lbl}', f'Direct_Alpha_{lbl}'
         missing = [c for c in (ks_col, da_col) if c not in stats.columns]
         if missing:
             raise ValueError(f"stats is missing columns {missing} for benchmark {lbl!r}")
-        valid = mature.dropna(subset=[ks_col, da_col])
+        ks = np.isfinite(stats[ks_col]) & terminal_ok
+        da = np.isfinite(stats[da_col]) & terminal_ok
+        pairs[lbl] = ks, da
+        common &= ks & da
+    shared = coverage(capital, common, policy)
+    take = common & policy
+    shared_weights = capital[take]
+
+    def weighted(column: str) -> float:
+        if not shared['total_contributions']:
+            return float('nan')
+        return float(np.average(stats.loc[take, column], weights=shared_weights))
+
+    for lbl in bench_labels:
+        ks_col, da_col = f'KS_PME_{lbl}', f'Direct_Alpha_{lbl}'
+        ks, da = pairs[lbl]
+        ln_col = f'LN_PME_{lbl}'
+        ln = (coverage(capital, np.isfinite(stats[ln_col]) & terminal_ok, policy)
+              if ln_col in stats else {})
+        valid = stats[policy & ks & da]
         w = valid['contributions']
         total_w = w.sum()
         rows.append({
             'benchmark': lbl,
+            'common_n_eligible': shared['n_eligible'],
+            'common_contributions': shared['total_contributions'],
+            'common_capital_coverage': shared['capital_coverage'],
+            'common_cap_wtd_KS_PME': weighted(ks_col),
+            'common_cap_wtd_Direct_Alpha': weighted(da_col),
+            'n_LN_PME': ln.get('n_eligible', np.nan),
+            'LN_PME_coverage': ln.get('capital_coverage', np.nan),
             'n_mature_vintages': len(valid),
-            'total_contributions': float(total_w),
+            **coverage(capital, ks & da, policy),
+            'n_KS_PME': int((policy & ks).sum()),
+            'n_Direct_Alpha': int((policy & da).sum()),
+            'KS_PME_coverage': coverage(capital, ks, policy)['capital_coverage'],
+            'Direct_Alpha_coverage': coverage(capital, da, policy)['capital_coverage'],
             'cap_wtd_KS_PME': (valid[ks_col] * w).sum() / total_w if total_w > 0 else float('nan'),
             'cap_wtd_Direct_Alpha': (valid[da_col] * w).sum() / total_w if total_w > 0 else float('nan'),
         })
@@ -446,17 +546,14 @@ def cf_with_terminal_for_vintage(cf_g: pd.DataFrame,
         Tuple of the date-sorted cash-flow frame, the residual NAV, the residual
         NAV date, and the cash-flow dates with the terminal date appended.
     """
-    cf_g = cf_g.sort_values('date').copy()
-    if len(nav_g):
-        last = nav_g.sort_values('date').iloc[-1]
-        rvpi_nav = float(last['nav'])
-        rvpi_date = pd.Timestamp(last['date'])
-    else:
-        rvpi_nav = 0.0
-        rvpi_date = cf_g['date'].max()
-    terminal = max(rvpi_date, cf_g['date'].max())
-    cf_dates = [pd.Timestamp(d) for d in pd.to_datetime(cf_g['date']).values] + [terminal]
-    return cf_g, rvpi_nav, rvpi_date, cf_dates
+    cf_g, nav_g = validated_ledger(cf_g, nav_g)
+    for key in ('fund', 'vintage_label'):
+        ids = [frame[key] for frame in (cf_g, nav_g) if key in frame and len(frame)]
+        if ids and pd.concat(ids).nunique() > 1:
+            raise ValueError("expected one fund and vintage per terminal calculation")
+    cf_g = cf_g.sort_values('date', kind='stable')
+    mark = terminal(cf_g, nav_g)
+    return cf_g, mark.residual, mark.date, [*cf_g.date, mark.cutoff]
 
 
 def vintage_direct_alpha(cf_v: pd.DataFrame,
@@ -494,7 +591,7 @@ def vintage_direct_alpha(cf_v: pd.DataFrame,
         raise ValueError(f"amounts and cf_dates must align, "
                          f"got {len(amts)} and {len(cf_dates)}")
     deflators = np.asarray(deflators, dtype=float)
-    if not ((deflators == deflators) & (deflators > 0)).all():
+    if not (np.isfinite(deflators) & (deflators > 0)).all() or not np.isfinite(amts).all():
         return float('nan')
     deflated = amts / deflators
 

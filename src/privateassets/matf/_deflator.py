@@ -26,6 +26,7 @@ import pandas as pd
 from typing import Dict, List, Optional, Tuple
 # qis / project
 import qis
+from privateassets.matf._factorlasso import request_path
 
 DEFAULT_COVAR_SPAN_MONTHS = 60  # EWMA span in months; the documented production setting
 
@@ -46,8 +47,17 @@ def factor_monthly_log_returns(levels: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"levels must be a DataFrame, got {type(levels)!r}")
     if not isinstance(levels.index, pd.DatetimeIndex):
         raise ValueError(f"levels must carry a DatetimeIndex, got {type(levels.index)!r}")
-    month_end = levels.resample('ME').last()
-    return np.log(month_end / month_end.shift(1)).dropna(how='all')
+    if levels.index.hasnans or not levels.index.is_unique or not levels.index.is_monotonic_increasing:
+        raise ValueError("monthly inputs require unique ascending observations")
+    closes = _period_closes(levels, 'ME')
+    return np.log(closes).diff().iloc[1:]
+
+
+def _period_closes(levels: pd.DataFrame, freq: str) -> pd.DataFrame:
+    """use the actual last row in each period, retaining invalid closes as gaps."""
+    observed = levels.index.to_series().resample(freq).last()
+    closes = levels.reindex(pd.DatetimeIndex(observed)).set_axis(observed.index)
+    return closes.where(np.isfinite(closes) & (closes > 0))
 
 
 def factor_log_levels_panel(log_returns: pd.DataFrame) -> pd.DataFrame:
@@ -80,13 +90,35 @@ def horizon_indices(cf_dates: List[pd.Timestamp],
         when the origin precedes the panel), the ACT/365.25 horizon in years,
         and a boolean mask of dates that fall inside the panel.
     """
+    if (not quarter_ends.is_unique or not quarter_ends.is_monotonic_increasing
+            or not quarter_ends.is_quarter_end.all() or quarter_ends.hasnans):
+        raise ValueError("quarter_ends must be unique ascending quarter ends")
     quarters_ns = np.asarray([pd.Timestamp(q).value for q in quarter_ends], dtype=np.int64)
     cf_ns = np.asarray([pd.Timestamp(t).value for t in cf_dates], dtype=np.int64)
     idx_t = np.searchsorted(quarters_ns, cf_ns, side='right') - 1
     idx_t0 = int(np.searchsorted(quarters_ns, pd.Timestamp(t0).value, side='right') - 1)
     horizon_years = np.asarray([max((pd.Timestamp(t) - pd.Timestamp(t0)).days, 1) / 365.25
                                 for t in cf_dates])
-    return idx_t, idx_t0, horizon_years, idx_t >= 0
+    # Never extend a prior close through a missing required quarter end.
+    required = pd.DatetimeIndex(cf_dates).to_period('Q').astype('int64')
+    required = required - (~pd.DatetimeIndex(cf_dates).is_quarter_end).astype(int)
+    origin = pd.Timestamp(t0)
+    origin_q = origin.to_period('Q').ordinal - int(not origin.is_quarter_end)
+    grid = quarter_ends.to_period('Q').astype('int64')
+    if idx_t0 < 0 or grid[idx_t0] != origin_q:
+        return idx_t, -1, horizon_years, np.zeros(len(idx_t), dtype=bool)
+    valid = (idx_t >= idx_t0) & (idx_t - idx_t0 == required.to_numpy() - origin_q)
+    valid &= grid.to_numpy()[np.maximum(idx_t, 0)] == required.to_numpy()
+    return idx_t, idx_t0, horizon_years, valid
+
+
+def complete_horizons(indices: np.ndarray, origin: int, *values: np.ndarray) -> np.ndarray:
+    """identify intervals with finite levels at every intervening close."""
+    invalid = np.zeros(len(values[0]), dtype=bool)
+    for series in values:
+        invalid |= ~np.isfinite(np.asarray(series).reshape(len(series), -1)).all(axis=1)
+    missing = np.r_[0, invalid.cumsum()]
+    return missing[indices + 1] == missing[origin]
 
 
 def rolling_factor_covar(levels: pd.DataFrame,
@@ -98,16 +130,9 @@ def rolling_factor_covar(levels: pd.DataFrame,
                          ) -> Dict[pd.Timestamp, np.ndarray]:
     """point-in-time EWMA factor covariance, one matrix per rebalancing date.
 
-    Delegates to ``qis.estimate_rolling_ewma_covar``, so this package carries one
-    covariance convention and it is the stack's. Estimation frequency and
-    sampling frequency are separate arguments because the first sets the
-    sampling error and the second sets how often the deflator can update.
-
-    At each rebalancing date the estimate uses only returns observed by then, so
-    a deflator evaluated at a cash-flow date carries no later information.
-
-    Matrices are returned in **quarterly** units. ``qis`` annualises, so they are
-    divided by 4; the deflator then scales by the horizon in quarters.
+    FactorLasso estimates the causal mean and covariance on observations
+    through each requested close. The provider owns the schedule and scaling.
+    Matrices are expressed in quarterly units.
 
     Args:
         levels: daily factor levels.
@@ -125,18 +150,17 @@ def rolling_factor_covar(levels: pd.DataFrame,
     """
     if span_months <= 0:
         raise ValueError(f"span_months must be positive, got {span_months!r}")
-    covars = qis.estimate_rolling_ewma_covar(prices=levels,
-                                             time_period=time_period,
-                                             returns_freq=returns_freq,
-                                             rebalancing_freq=rebalancing_freq,
-                                             span=span_months,
-                                             demean=demean,
-                                             apply_an_factor=True)
-    out: Dict[pd.Timestamp, np.ndarray] = {}
-    for date, sigma_annualised in covars.items():
-        key = date.tz_localize(None) if getattr(date, 'tz', None) else date
-        out[key] = sigma_annualised.values / 4.0  # annual to quarterly units
-    return out
+    cutoff = None
+    if time_period is not None and time_period.end is not None:
+        cutoff = min(levels.index[-1], pd.Timestamp(time_period.end).tz_localize(None))
+        if cutoff < levels.index[0]:
+            return {}
+    matrices, _ = request_path(levels, span_months, returns_freq=returns_freq,
+                               review_freq=rebalancing_freq, demean=demean, cutoff=cutoff)
+    if time_period is not None and time_period.start is not None:
+        start = pd.Timestamp(time_period.start).tz_localize(None)
+        return {date: value for date, value in matrices.items() if date >= start}
+    return matrices
 
 
 def closest_or_default_sigma(sigma_by_quarter: Dict[pd.Timestamp, np.ndarray],
@@ -191,7 +215,7 @@ def matf_deflator(cf_dates: List[pd.Timestamp],
 
     Returns:
         Deflator value at each date in ``cf_dates``, NaN where the date or the
-        origin falls before the first quarter end.
+        origin falls outside the available closes or a required input is missing.
 
     Raises:
         ValueError: if the shapes do not align, or if both ``sigma_by_quarter``
@@ -208,32 +232,24 @@ def matf_deflator(cf_dates: List[pd.Timestamp],
     if len(quarter_ends) != n_quarters:
         raise ValueError(f"quarter_ends must have length {n_quarters}, got {len(quarter_ends)}")
 
-    quarters_ns = np.asarray([pd.Timestamp(q).value for q in quarter_ends], dtype=np.int64)
-    cf_ns = np.asarray([pd.Timestamp(t).value for t in cf_dates], dtype=np.int64)
-    t0_ns = pd.Timestamp(t0).value
-
-    # 'asof' semantics: the largest quarter end at or before the date.
-    idx_t = np.searchsorted(quarters_ns, cf_ns, side='right') - 1
-    idx_t0 = int(np.searchsorted(quarters_ns, t0_ns, side='right') - 1)
-
+    idx_t, idx_t0, horizon_years, in_panel = horizon_indices(cf_dates, t0, quarter_ends)
     out = np.full(len(cf_dates), np.nan, dtype=float)
     if idx_t0 < 0:
-        return out  # the origin precedes the panel, so no horizon is defined
-    in_panel = idx_t >= 0
-
-    horizon_years = np.asarray([max((pd.Timestamp(t) - pd.Timestamp(t0)).days, 1) / 365.25
-                                for t in cf_dates])
+        return out
+    in_panel &= complete_horizons(idx_t, idx_t0, cum_log_factor, cum_log_rf)
     horizon_quarters = horizon_years * 4.0
 
+    first_estimate = min(sigma_by_quarter) if sigma_by_quarter else None
     for j in range(len(cf_dates)):
         if not in_panel[j]:
             continue
         if sigma_by_quarter is None:
             sigma = sigma_default
         else:
-            sigma = closest_or_default_sigma(sigma_by_quarter,
-                                             pd.Timestamp(quarter_ends[idx_t[j]]),
-                                             sigma_default)
+            close = pd.Timestamp(quarter_ends[idx_t[j]]).tz_localize(None)
+            sigma = sigma_by_quarter.get(close)
+            if first_estimate is not None and close < first_estimate:
+                sigma = sigma_default
             if sigma is None:
                 continue
         h = horizon_quarters[j]

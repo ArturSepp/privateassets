@@ -112,7 +112,16 @@ from privateassets.matf._panel_mle import (
     panel_ar1_neg_log_likelihood,
 )
 
+from privateassets.matf._review import FrozenReview, freeze_matf_review
+from privateassets.matf._valuation import as_of_ledger, break_even_nav, maturity_comparison, valuation_range
+
 __all__ = [
+    'FrozenReview',
+    'freeze_matf_review',
+    'as_of_ledger',
+    'break_even_nav',
+    'maturity_comparison',
+    'valuation_range',
     # cash-flow containers
     'CF_COLUMNS',
     'NAV_COLUMNS',

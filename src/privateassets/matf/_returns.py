@@ -37,6 +37,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from typing import Dict, Tuple
+# qis / project
+from privateassets.matf._ledger import terminal, validated_ledger
 
 # Reporting frequencies a private-asset panel plausibly uses, by months between
 # marks. The value is the pandas period-end alias to build the grid on.
@@ -116,6 +118,8 @@ def nav_implied_returns(cf: pd.DataFrame,
                         navs: pd.DataFrame,
                         freq: str = 'QE',  # period-end alias the panel reports on
                         require_regular: bool = True,  # reject a panel with gaps
+                        *,
+                        dated: bool = False,  # weight actual settlements by remaining days
                         ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """reconstruct per-period returns per vintage by modified Dietz.
 
@@ -133,6 +137,8 @@ def nav_implied_returns(cf: pd.DataFrame,
         require_regular: raise when a vintage skips a period between its first
             and last mark. Setting this False drops the affected periods instead,
             which shortens the series without telling you.
+        dated: use settlement at the close of each day. The settlement day earns
+            no return. Leave False for midpoint weighting of period aggregates.
 
     Returns:
         Tuple of (returns, capital), both on a complete ``freq`` index with one
@@ -155,8 +161,21 @@ def nav_implied_returns(cf: pd.DataFrame,
         raise ValueError(f"freq must be one of {sorted(FREQUENCY_BY_MONTHS.values())}, "
                          f"got {freq!r}")
 
-    cf = cf.copy()
-    navs = navs.copy()
+    cf, navs = validated_ledger(cf, navs)
+    if 'status' in navs:
+        overlap = pd.MultiIndex.from_frame(navs[['vintage_label', 'date']]).isin(
+            pd.MultiIndex.from_frame(cf[['vintage_label', 'date']]))
+        if (overlap & ~navs.status.isin(['post_settlement', 'liquidated'])).any():
+            raise ValueError("same-day NAV must be post_settlement or liquidated")
+        if (navs.status.eq('liquidated') & navs.nav.ne(0.)).any():
+            raise ValueError("liquidated requires an explicit zero residual")
+    if 'kind' in cf:
+        # The terminal amount is already a distribution. Resolve it once, including
+        # duplicate and conflict checks, without overwriting the reported ledger.
+        for label in cf.loc[cf.kind.eq('terminal_receipt'), 'vintage_label'].unique():
+            history = navs.vintage_label.eq(label)
+            mark = terminal(cf[cf.vintage_label.eq(label)], navs[history])
+            navs.loc[history & navs.date.eq(mark.last_flow), 'nav'] = mark.residual
     cf['period'] = _period_ends(cf['date'], freq)
     navs['period'] = _period_ends(navs['date'], freq)
 
@@ -169,9 +188,12 @@ def nav_implied_returns(cf: pd.DataFrame,
     contrib = flows.pivot(index='period', columns='vintage_label', values='contrib')
     distrib = flows.pivot(index='period', columns='vintage_label', values='distrib')
 
-    marks = (navs.sort_values('date').groupby(['vintage_label', 'period'])['nav'].last()
-             .reset_index()
-             .pivot(index='period', columns='vintage_label', values='nav'))
+    # A mark observed before a later flow in the same period cannot be its closing mark.
+    closing = navs.sort_values('date').drop_duplicates(['vintage_label', 'period'], keep='last')
+    last_flow = cf.groupby(['vintage_label', 'period'])['date'].max().rename('last_flow')
+    closing = closing.join(last_flow, on=['vintage_label', 'period'])
+    closing.loc[closing.date < closing.last_flow, 'nav'] = np.nan
+    marks = closing.pivot(index='period', columns='vintage_label', values='nav')
 
     observed = sorted(set(contrib.index) | set(marks.index))
     grid = pd.date_range(min(observed), max(observed), freq=freq)
@@ -190,6 +212,14 @@ def nav_implied_returns(cf: pd.DataFrame,
 
     nav_start = marks.shift(1)
     denominator = nav_start.fillna(0.0) + 0.5 * contrib - 0.5 * distrib
+    if dated:
+        # Each period runs from its prior close through the current close.
+        if not closing.date.eq(closing.period).all():
+            raise ValueError("dated returns require actual period-end NAV dates")
+        start = cf.period - pd.tseries.frequencies.to_offset(freq)
+        remaining = (cf.period - cf.date.dt.normalize()).dt.days / (cf.period - start).dt.days
+        weighted = (-cf.amount * remaining).groupby([cf.period, cf.vintage_label]).sum()
+        denominator = nav_start + weighted.unstack().reindex_like(marks).fillna(0.)
     numerator = marks - nav_start.fillna(0.0) + distrib - contrib
 
     # Both ends of the period must be marked, so every return spans one period.

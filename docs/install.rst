@@ -21,36 +21,30 @@ Install the core package from PyPI:
 
 Try the :doc:`offline KS-PME quickstart <quickstart>` to check the installation with two
 synthetic cash flows. The core package supports KS-PME, Direct Alpha and deflator pricing
-with supplied factor exposures.
+with supplied factor exposures and dated quarterly matrices.
 
-The current development branch requires Python 3.11.5 or newer, matching QIS's
-supported Python range. This minimum will ship in the next privateassets release;
-older releases retain their published Python requirements.
+PrivateAssets 0.11.0 requires Python 3.11.5 or newer. Older releases retain
+their published Python requirements.
 
 .. _install-factors:
 
-Optional shrinkage factor loadings
-----------------------------------
+Optional factor estimation
+--------------------------
 
-Install the ``factors`` extra to estimate fund exposures with FactorLasso, including
-sign-constrained shrinkage estimates.
+Install the ``factors`` extra for automatic covariance estimation, KN16 moment
+calibration or sign-constrained shrinkage estimates of fund exposures.
 
 .. code-block:: console
 
    pip install "privateassets[factors]"
 
-The current development branch requires ``factorlasso>=1.0.4.post1`` for this
-extra, using the first verified MIT FactorLasso release. This requirement will
-ship in the next privateassets release; older privateassets releases may permit
-historical GPL FactorLasso versions. For an existing release, request the MIT
-minimum explicitly:
+For the development version, run ``pip install ".[factors]"`` from the
+PrivateAssets repository root. The extra requires ``factorlasso>=1.3.0``.
+The development lock selects version 1.3.0 from PyPI.
 
-.. code-block:: console
-
-   pip install "privateassets[factors]" "factorlasso>=1.0.4.post1"
-
-Core PME and deflator calculations work without FactorLasso. Package and
-dependency licences and notices remain separate.
+With a core installation, pass both ``beta`` and ``sigma_by_period`` for MATF pricing.
+Classical PME calculations remain available in core. Historical releases
+retain their licences. Package and dependency notices remain separate.
 
 The reviewed Windows core and factors environments also include native libraries
 and headers subject to the GCC Runtime Library Exception, Microsoft Visual C++

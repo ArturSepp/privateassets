@@ -219,3 +219,31 @@ def test_rejects_a_malformed_frame():
     cf, navs = make_cash_flows()
     with pytest.raises(ValueError, match='missing columns'):
         nav_implied_returns(cf.drop(columns=['amount']), navs)
+
+
+def test_nonfinite_cash_and_duplicate_identifiers_are_rejected() -> None:
+    dates = pd.date_range('2020-03-31', periods=2, freq='QE')
+    cf = pd.DataFrame(dict(vintage_label='A', date=dates, amount=[-100., np.nan]))
+    nav = pd.DataFrame(dict(vintage_label='A', date=dates, nav=[100., 80.]))
+    with pytest.raises(ValueError, match='amount'):
+        nav_implied_returns(cf, nav)
+    with pytest.raises(ValueError, match='event_id'):
+        nav_implied_returns(cf.assign(amount=[-100., 20.], event_id='x'), nav)
+
+
+def test_signed_correction_cannot_be_reclassified_as_income() -> None:
+    dates = pd.date_range('2020-03-31', periods=2, freq='QE')
+    cf, nav = _fund('A', [(dates[0], 100.), (dates[1], 95.)], [(dates[0], -100.), (dates[1], 5.)])
+    with pytest.raises(ValueError, match='contribution'):
+        nav_implied_returns(cf.assign(kind='contribution'), nav)
+
+
+def test_modified_dietz_uses_actual_settlement_day_only_when_requested() -> None:
+    opening, close = pd.Timestamp('2024-03-31'), pd.Timestamp('2024-06-30')
+    for day, remaining in [('2024-04-01', 90), ('2024-06-30', 0)]:
+        cf, navs = _fund('A', [(opening, 100.), (close, 220.)], [(pd.Timestamp(day), -100.)])
+        midpoint, _ = nav_implied_returns(cf, navs)
+        dated, capital = nav_implied_returns(cf, navs, dated=True)
+        assert midpoint.loc[close, 'A'] == pytest.approx(20 / 150)
+        assert capital.loc[close, 'A'] == pytest.approx(100 + 100 * remaining / 91)
+        assert dated.loc[close, 'A'] == pytest.approx(20 / (100 + 100 * remaining / 91))

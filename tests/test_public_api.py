@@ -207,7 +207,7 @@ def test_factorlasso_is_imported_lazily_everywhere():
                             f"move it inside the function that needs it")
 
 
-def test_factors_extra_rejects_pre_mit_factorlasso():
+def test_factors_extra_requires_covariance_provider():
     """A constrained resolver must not satisfy the extra with a historical GPL release."""
     from packaging.requirements import Requirement
 
@@ -219,9 +219,33 @@ def test_factors_extra_rejects_pre_mit_factorlasso():
     assert match is not None, 'no factors extra declared in pyproject.toml'
     requirement = Requirement(match.group(1))
     assert requirement.name == 'factorlasso'
-    assert '1.0.4.post1' in requirement.specifier, 'the verified MIT minimum must install'
+    assert '1.3.0' in requirement.specifier, 'the verified dated provider must install'
+    for legacy in ('1.1.0', '1.2.0'):
+        assert legacy not in requirement.specifier, f'provider without dated estimates {legacy} accepted'
+    assert '1.0.4.post1' not in requirement.specifier
     for historical in ('0.10.1', '1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4'):
         assert historical not in requirement.specifier, f'pre-MIT release {historical} accepted'
+
+
+def test_factors_extra_uses_published_provider():
+    """Ensure a standalone checkout resolves the optional estimator from PyPI."""
+    import tomllib
+    from packaging.requirements import Requirement
+
+    project = tomllib.loads((REPOSITORY_ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
+    assert 'factorlasso' not in project.get('tool', {}).get('uv', {}).get('sources', {})
+    extras = project['project']['optional-dependencies']['factors']
+    requirement, = (req for req in map(Requirement, extras) if req.name == 'factorlasso')
+    assert requirement.url is None
+    path = REPOSITORY_ROOT / 'uv.lock'
+    if not path.exists():
+        pytest.skip('source distribution omits the development lock')
+    lock = tomllib.loads(path.read_text(encoding='utf-8'))
+    package, = (pkg for pkg in lock['package'] if pkg['name'] == 'factorlasso')
+    assert package['version'] in requirement.specifier
+    assert package['source'] == {'registry': 'https://pypi.org/simple'}
+    assert package['sdist']['hash'].startswith('sha256:')
+    assert package['wheels'] and all(w['hash'].startswith('sha256:') for w in package['wheels'])
 
 
 def test_no_competing_stack_is_imported():

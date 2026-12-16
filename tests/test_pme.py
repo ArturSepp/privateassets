@@ -12,6 +12,8 @@ from privateassets.matf import (
     direct_alpha,
     ks_pme,
     long_nickels_pme,
+    load_cash_flows,
+    load_navs,
     vintage_direct_alpha,
     xirr,
 )
@@ -194,3 +196,152 @@ def test_benchmark_measures_reject_misaligned_inputs():
     for measure in (ks_pme, direct_alpha, long_nickels_pme):
         with pytest.raises(ValueError, match='must align'):
             measure(dates, amounts, 0.0, pd.Timestamp('2021-01-01'), bench)
+
+
+def _ledger() -> tuple[pd.DataFrame, pd.DataFrame]:
+    dates = pd.date_range('2020-12-31', periods=3, freq='YE')
+    cf = pd.DataFrame(dict(fund='A', vintage_label='A', date=dates[[0, 2]],
+                           amount=[-100., 20.], kind=['contribution', 'distribution']))
+    nav = pd.DataFrame(dict(fund=['A'], vintage_label=['A'], date=[dates[1]], nav=[100.]))
+    return cf, nav
+
+
+def test_complete_flat_index_prices_all_calls() -> None:
+    dates = pd.Series(pd.date_range('2020-12-31', periods=3, freq='YE'))
+    args = dates, pd.Series([-80., -20., 110.]), 0., dates.iloc[-1], pd.Series(100., index=dates)
+    assert ks_pme(*args) == pytest.approx(1.1)
+    growth = (np.sqrt(20**2 + 4 * 80 * 110) - 20) / 160
+    assert direct_alpha(*args) == pytest.approx(growth ** (365.25 / 365) - 1, abs=1e-8)
+    assert long_nickels_pme(*args)['shadow_negative'] is True
+
+
+@pytest.mark.parametrize('bad', [None, 0., -1., np.nan, np.inf])
+def test_late_index_invalidates_whole_vintage(bad: float | None) -> None:
+    dates = pd.Series(pd.date_range('2020-12-31', periods=3, freq='YE'))
+    bench = pd.Series(100., index=dates)
+    if bad is None:
+        bench = bench.iloc[1:]
+    else:
+        bench.iloc[1] = bad
+    args = dates, pd.Series([-80., -20., 110.]), 0., dates.iloc[-1], bench
+    assert np.isnan(ks_pme(*args))
+    assert np.isnan(direct_alpha(*args))
+    shadow = long_nickels_pme(*args)
+    assert np.isnan(shadow['ln_pme']) and np.isnan(shadow['shadow_nav'])
+    assert shadow['shadow_negative'] is False
+
+
+def test_bad_quote_is_distinct_from_nontrading_day() -> None:
+    cf, nav = _ledger()
+    terminal = cf.date.max()
+    close = pd.Series(100., index=[cf.date.min(), terminal - pd.Timedelta(days=3)])
+    args = cf.date, cf.amount, 80., terminal
+    with pytest.raises(ValueError, match='unique'):
+        ks_pme(*args, pd.concat([close, close]))
+    assert ks_pme(*args, close, max_quote_age_days=3) == pytest.approx(1.)
+    assert np.isnan(ks_pme(*args, close, max_quote_age_days=2))
+    assert np.isnan(direct_alpha(*args, close, max_quote_age_days=2))
+    assert np.isnan(long_nickels_pme(*args, close, max_quote_age_days=2)['shadow_nav'])
+    later = terminal + pd.Timedelta(days=1)
+    assert np.isnan(ks_pme(cf.date, cf.amount, 80., later, close, max_quote_age_days=3))
+
+
+def test_distribution_after_last_nav() -> None:
+    cf, nav = _ledger()
+    stale = compute_vintage_stats(cf, nav).iloc[0]
+    assert np.isnan(stale.TVPI) and np.isnan(stale.calc_net_IRR)
+    assert stale.DPI == .2 and stale.last_nav_date == nav.date.iloc[0]
+    assert stale.terminal_status == 'stale_nav' and stale.reported_nav == 100.
+    assert np.isnan(cf_with_terminal_for_vintage(cf, nav)[1])
+    flat = pd.Series(100., index=cf.date)
+    assert np.isnan(ks_pme(cf.date, cf.amount, 100., nav.date.iloc[0], flat))
+    fresh = compute_vintage_stats(cf, nav.assign(date=cf.date.max(), nav=80.)).iloc[0]
+    assert fresh.TVPI == 1. and fresh.calc_net_IRR == pytest.approx(0., abs=1e-8)
+
+
+def test_missing_zero_and_liquidated_are_distinct() -> None:
+    cf, nav = _ledger()
+    unknown = compute_vintage_stats(cf, nav.iloc[:0]).iloc[0]
+    assert np.isnan(unknown.TVPI) and pd.isna(unknown.last_nav_date)
+    zero = compute_vintage_stats(cf, nav.assign(date=cf.date.max(), nav=0.)).iloc[0]
+    assert zero.TVPI == .2 and zero.terminal_status == 'zero_nav'
+    loss = compute_vintage_stats(cf.iloc[:1], nav.assign(nav=0., status='liquidated')).iloc[0]
+    assert loss.TVPI == 0. and np.isnan(loss.calc_net_IRR) and loss.terminal_status == 'liquidated'
+
+
+def test_terminal_receipt_exactly_once() -> None:
+    cf, nav = _ledger()
+    mark = nav.assign(date=cf.date.max(), nav=80.)
+    booked = pd.concat([cf, cf.iloc[-1:].assign(amount=80., kind='terminal_receipt')])
+    assert cf_with_terminal_for_vintage(booked, mark)[1] == 0.
+    stats = compute_vintage_stats(booked, nav.iloc[:0]).iloc[0]
+    assert stats.TVPI == 1. and stats.terminal_status == 'settled'
+    with pytest.raises(ValueError, match='duplicate'):
+        compute_vintage_stats(cf, pd.concat([mark, mark]))
+    with pytest.raises(ValueError, match='vintage'):
+        compute_vintage_stats(cf, mark.assign(vintage_label='other'))
+
+
+def test_benchmark_batch_records_excluded_call_and_quote_dates() -> None:
+    cf, nav = _ledger()
+    bench = pd.Series(100., index=cf.date.iloc[1:])
+    row = compute_vintage_stats(cf, nav.assign(date=cf.date.max(), nav=80.),
+                                benchmarks={'M': bench}).iloc[0]
+    assert np.isnan(row.KS_PME_M) and np.isnan(row.Direct_Alpha_M)
+    assert row.reason_M == 'missing_quote' and row.failed_date_M == cf.date.min()
+    assert row.excluded_call_M == 100. and pd.isna(row.quote_dates_M[0])
+    assert row.quote_dates_M[-1] == cf.date.max()
+
+
+def test_coverage_counts_policy_and_numerical_exclusions_once() -> None:
+    stats = pd.DataFrame(dict(contributions=[50., 30., 20.], DPI=[1., .800001, 1.],
+                              KS_PME_M=[1., 2., np.inf], Direct_Alpha_M=[.1, .2, .4]))
+    agg = cap_weighted_aggregates(stats, ['M']).iloc[0]
+    assert agg.n_mature_vintages == 2 and agg.total_contributions == 80.
+    assert agg.n_excluded == 1 and agg.excluded_contributions == 20.
+    assert agg.capital_coverage == .8 and agg.n_KS_PME == 2 and agg.n_Direct_Alpha == 3
+    assert agg.cap_wtd_Direct_Alpha == pytest.approx(.1375)
+    empty = cap_weighted_aggregates(stats.assign(DPI=.8), ['M']).iloc[0]
+    assert empty.capital_coverage == 0. and np.isnan(empty.cap_wtd_KS_PME)
+    assert empty.n_excluded == empty.n_policy == 3
+
+
+@pytest.mark.parametrize('reader, field', [(load_cash_flows, 'Cash Flow Amount'),
+                                            (load_navs, 'Net Asset Value Amount')])
+def test_workbook_rejects_populated_rows_with_bad_dates(reader, field, monkeypatch) -> None:
+    workbook = pd.DataFrame({'Fund Name': ['A'], 'Date': ['bad'], field: [1.]})
+    monkeypatch.setattr(pd, 'read_excel', lambda *args, **kwargs: workbook.copy())
+    with pytest.raises(ValueError, match='row 2'):
+        reader('unused.xlsx')
+    workbook['Date'] = '2020-01-01'
+    workbook[field] = np.inf
+    with pytest.raises(ValueError, match='row 2'):
+        reader('unused.xlsx')
+
+
+def test_empty_benchmark_cannot_price_any_flow() -> None:
+    cf, _ = _ledger()
+    assert np.isnan(ks_pme(cf.date, cf.amount, 80., cf.date.max(), pd.Series(dtype=float,
+                                                                           index=pd.DatetimeIndex([]))))
+
+
+def test_duplicate_receipts_and_pre_settlement_nav_are_not_prices() -> None:
+    cf, nav = _ledger()
+    mark = nav.assign(date=cf.date.max(), nav=80.)
+    receipt = cf.iloc[-1:].assign(amount=80., kind='terminal_receipt')
+    with pytest.raises(ValueError, match='terminal_receipt'):
+        compute_vintage_stats(pd.concat([cf, receipt, receipt]), mark.iloc[:0])
+    with pytest.raises(ValueError, match='post_settlement'):
+        compute_vintage_stats(cf, mark.assign(status='pre_settlement'))
+
+
+def test_holiday_close_and_same_day_gross_calls_are_order_independent() -> None:
+    cf, nav = _ledger()
+    call = cf.iloc[-1:].assign(amount=-10., kind='contribution')
+    data = pd.concat([cf, call])
+    mark = nav.assign(date=cf.date.max(), nav=90.)
+    index = pd.Series(100., index=[cf.date.min(), cf.date.max() - pd.Timedelta(days=2)])
+    for ledger in (data, data.iloc[::-1]):
+        row = compute_vintage_stats(ledger, mark, benchmarks={'T': index}, max_quote_age_days=3).iloc[0]
+        assert row.KS_PME_T == 1. and row.quote_ages_days_T[-1] == 2
+        assert row.contributions == 110. and row.distributions == 20.

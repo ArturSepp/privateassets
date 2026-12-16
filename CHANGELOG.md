@@ -2,14 +2,66 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-16
+
+### Dated covariance provider
+
+- Require FactorLasso 1.3.0 for automatic estimation. Request a labelled path
+  once, including its schedule, burn-in, units, coverage and per-date input
+  and result identifiers. Validate each response before pricing.
+- Obtain descriptive factor moments and annual single-factor variance from
+  the provider. Existing supplied quarterly matrices and core-only pricing
+  remain supported.
+
+### Pricing and review checks
+
+- Net simultaneous settlements for the Long–Nickels shadow account. Retain gross
+  cash legs and report shadow failures and common benchmark coverage separately.
+- Count a booked terminal receipt once in NAV returns. Reject unresolved mark
+  timing and preserve a missing final monthly quote through both adjacent returns.
+- Validate provider status and observation dates. Record matrix fingerprints,
+  the last completed market quarter and any partial quarter in the pricing results.
+- Preserve cash history when later revisions introduce receipt timestamps. Attach
+  dealing terms and a decision identifier to valuations from a frozen review.
+
+### Dated valuation and decision records
+
+- Add `as_of_ledger`, `break_even_nav` and `valuation_range` for dated cash
+  corrections, mark ranges, dealing transfers and collateral tests. Compare
+  coverage and excluded losses with `maturity_comparison`.
+- Add `freeze_matf_review` and `FrozenReview` to separate point-in-time
+  decisions from full-history estimates and hypothetical exposure refits.
+- Support `dated=True` in `nav_implied_returns` for settlement-day Dietz
+  weights. Quarterly midpoint weights remain the default.
+- Match the bootstrap weighting to the reported loading fit, expose the
+  spans and reject mismatched points. A valid prior business close now
+  reaches the final quarter-end FactorLasso request on a weekend.
+
+### Pricing and coverage changes
+
+- Require valid benchmark observations for every cash flow and terminal date.
+  The three classical measures and `compute_vintage_stats` accept a keyword-only
+  `max_quote_age_days`. Pass `benchmarks` to the latter for prices and audit columns.
+- Preserve missing and stale NAVs as unpriced. Use same-day post-settlement NAV,
+  zero residual on liquidation or explicitly booked `terminal_receipt` rows.
+  Validate per-interest identity and reject malformed and negative gross flows.
+- Report paired and per-measure coverage, maturity exclusions and paid-in capital.
+  MATF returns per-vintage reasons, the failing date and factor, and aggregate
+  coverage in `provenance`. Reject gaps in selected levels and cash rates.
+  The new keyword-only `max_close_age_days` defaults to four calendar days.
+- Automatic covariance and loading estimation and KN16 moment calibration use
+  `privateassets[factors]` with FactorLasso 1.3.0 or newer. Core users of
+  `estimate_matf_alpha` must supply both `beta` and keyword-only `sigma_by_period`.
+  The latter maps quarter ends to labelled quarterly matrices. `sigma_default`
+  applies only before the first dated estimate. A missing or invalid provider
+  result never triggers a local covariance estimate.
+
 ### Changed
 
 - Raised the minimum supported Python version to 3.11.5 so dependency updates
   can resolve QIS 6.1 and later. Regenerated the dependency lock.
-- The optional `factors` extra now requires `factorlasso>=1.0.4.post1`, the first
-  verified MIT FactorLasso release. Core installs remain independent of the
-  optional estimator. Historical GPL releases retain their licences; numerical
-  implementations and public signatures are unchanged.
+- The optional `factors` extra uses an MIT FactorLasso release. Core installs
+  remain independent of the estimator. Historical GPL releases retain their licences.
 - Ship supplemental OpenBLAS/LAPACK notices identified in the reviewed Windows
   factors environment; preserve the native libraries' separate licence terms.
 

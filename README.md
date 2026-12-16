@@ -63,10 +63,9 @@ multi-factor result is reported next to what it replaces — and passing a singl
 benchmark's reciprocal index ratio as the deflator reproduces classical Direct
 Alpha to root-finder tolerance, pinned by a test.
 
-**Built on the stack, not duplicating it.** Unsmoothing, covariance estimation
-and block resampling delegate to [`qis`](https://pypi.org/project/qis/);
-sign-constrained shrinkage betas to
-[`factorlasso`](https://pypi.org/project/factorlasso/) through the optional
+**Estimation dependencies.** [QIS](https://pypi.org/project/qis/) supplies
+unsmoothing and block resampling. [FactorLasso](https://pypi.org/project/factorlasso/)
+supplies covariance estimates and sign-constrained shrinkage betas through the optional
 `[factors]` extra.
 
 ### When to use it — and when not
@@ -90,19 +89,21 @@ caveats travel with every number in `provenance`.
 pip install privateassets
 ```
 
-Sign-constrained shrinkage betas need the `factors` extra:
+Automatic covariance estimation, KN16 calibration and fitted betas require the `factors` extra.
+The development lock selects FactorLasso 1.3.0 from PyPI. To install this version of
+PrivateAssets from a source checkout, use `pip install ".[factors]"` at the repository root.
+For the latest published PrivateAssets release, use the package name.
 
 ```bash
 pip install "privateassets[factors]"
 ```
 
-Built on [`qis`](https://pypi.org/project/qis/) for unsmoothing, covariance
-estimation and resampling, and optionally on
-[`factorlasso`](https://pypi.org/project/factorlasso/) for sign-constrained
-shrinkage betas. It does not depend on `optimalportfolios`, which is a sibling.
+The core install supports classical PME. For multi-factor pricing on a core
+install, provide `beta` and labelled quarterly FactorLasso matrices in
+`sigma_by_period`. See [input checks and coverage](DATA_README.md#pricing-checks-and-exclusions).
 
 **Licence note.** This package is MIT. The `factors` extra requires
-`factorlasso>=1.0.4.post1`, the first verified MIT FactorLasso release; earlier published GPL
+`factorlasso>=1.3.0`. Earlier published GPL
 FactorLasso releases retain their licences. The core PME and deflator paths remain usable
 without FactorLasso. Dependencies retain their own licences and notices, which the
 [supplemental third-party notices](THIRD_PARTY_NOTICES.md) retain for the reviewed Windows core
@@ -187,7 +188,7 @@ python examples/first_success.py
 Expected evidence for this release:
 
 ```text
-privateassets 0.8.0: core PME calculation succeeded
+privateassets 0.11.0: core PME calculation succeeded
 ```
 
 See the [docs quickstart](https://privateassets.readthedocs.io/en/latest/quickstart.html) for the complete inputs and call, included from [`examples/first_success.py`](examples/first_success.py).
@@ -300,7 +301,7 @@ citation is:
   author = {Sepp, Artur},
   title = {privateassets: Multi-factor Money-weighted PME for Private-asset Cash Flows},
   year = {2026},
-  version = {0.8.0},
+  version = {0.11.0},
   url = {https://github.com/ArturSepp/privateassets}
 }
 ```
@@ -326,7 +327,7 @@ This package is part of an open-source Python stack for quantitative finance. Th
 | [`goal-based-allocation`](https://github.com/ArturSepp/GoalBasedAllocation) | Goal-based allocation under regime-switching jump-diffusions |
 
 `privateassets` uses `qis` for time-series analytics and resampling. The optional `factors`
-extra adds `factorlasso` for sign-constrained shrinkage betas. `optimalportfolios` is a sibling
+extra adds `factorlasso` for covariance estimation and shrinkage betas. `optimalportfolios` is a sibling
 for portfolio construction, not a dependency.
 
 ## License

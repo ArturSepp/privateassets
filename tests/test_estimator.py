@@ -156,8 +156,9 @@ def test_every_intermediate_is_returned_not_printed(capsys):
     assert len(result.sigma_by_period) > 20
 
 
-def test_the_resampled_interval_brackets_the_point_estimate():
-    result = estimate_matf_alpha(*_panel(), num_bootstrap=25, block_size=8, seed=3)
+def test_equal_weight_interval_brackets_the_point_on_the_original_fixture():
+    result = estimate_matf_alpha(*_panel(), num_bootstrap=25, block_size=8, seed=3,
+                                 fit_kwargs={'span': None})
     boot = result.beta_bootstrap
     for factor in ('Equity', 'Credit'):
         assert boot.lower[factor] <= boot.point[factor] <= boot.upper[factor]
@@ -320,3 +321,14 @@ def test_bootstrap_reestimates_each_draws_expert_prior(monkeypatch):
             assert np.sign(fit.prior.centre) * fit.beta['Equity'] >= fit.prior.floor - 1e-9
     assert np.std([fit.prior.centre for fit in captured[1:]]) > 1e-6
     assert np.std([fit.prior.floor for fit in captured[1:]]) > 1e-6
+
+
+@pytest.mark.parametrize('settings', [{}, {'span': None}, {'span': 24}])
+def test_bootstrap_uses_the_same_point_target(settings: dict) -> None:
+    result = estimate_matf_alpha(*_panel(), theta=0., fit_kwargs=settings, num_bootstrap=4, block_size=8)
+    pd.testing.assert_series_equal(result.beta_bootstrap.point, result.betas.beta, atol=1e-10, rtol=0)
+    boot = result.beta_bootstrap
+    assert boot.span == result.provenance['fit_span'] == settings.get('span', 36)
+    # Genuine percentile limits can exclude a recency-weighted point.
+    np.testing.assert_allclose(boot.lower, boot.draws.quantile(boot.ci[0] / 100))
+    np.testing.assert_allclose(boot.upper, boot.draws.quantile(boot.ci[1] / 100))

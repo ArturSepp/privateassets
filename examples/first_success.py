@@ -34,6 +34,9 @@ def run_local(local: Locals) -> None:
     )
     if not np.isfinite(pme) or pme <= 0.0:
         raise RuntimeError(f'core PME calculation returned {pme!r}')
+    incomplete = ks_pme(dates, amounts, 0., dates.iloc[-1], benchmark.iloc[1:])
+    if not np.isnan(incomplete):
+        raise RuntimeError("a missing call quote must invalidate the comparison")
     print(f'privateassets {privateassets.__version__}: core PME calculation succeeded')
 
 

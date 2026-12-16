@@ -53,6 +53,7 @@ class BetaBootstrap:
         num_failed: draws whose fit did not converge and were discarded.
         ci: the percentile pair used.
         seed: seed passed to the index generator.
+        span: recency span applied to the point and every resample, or None for equal weights.
         qis_version: version of ``qis`` that produced the indices.
     """
 
@@ -65,6 +66,7 @@ class BetaBootstrap:
     ci: Tuple[float, float]
     seed: int
     qis_version: str
+    span: Optional[int] = None
 
 
 def bootstrap_factor_betas(asset_returns: pd.Series,
@@ -101,10 +103,9 @@ def bootstrap_factor_betas(asset_returns: pd.Series,
             constraint rather than landing on it.
         fit_kwargs: forwarded to :func:`~privateassets.matf.fit_factor_betas`.
             With an expert prior, every draw re-estimates its own centre and floor,
-            so the interval includes sampling variation of that floor. The default
-            span is None; use the same span for the original point estimate.
-            ``span`` defaults to None here, because a resampled panel has no
-            meaningful time ordering for an EWMA weight.
+            so the interval includes sampling variation of that floor.
+            Standalone calls default to equal weights. The panel estimator
+            passes its own span for the point and each resampled sequence.
 
     Returns:
         A :class:`BetaBootstrap`.
@@ -172,7 +173,8 @@ def bootstrap_factor_betas(asset_returns: pd.Series,
                          num_failed=num_failed,
                          ci=ci,
                          seed=seed,
-                         qis_version=_qis_version())
+                         qis_version=_qis_version(),
+                         span=fit_kwargs['span'])
 
 
 def _qis_version() -> str:

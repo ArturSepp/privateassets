@@ -191,8 +191,41 @@ def test_the_estimator_prices_cohorts_against_supplied_loadings(cohorts):
     beta = pd.Series({'Equity': 0.8, 'Rates': 0.0, 'Credit': 0.3, 'Commodities': 0.0})
     result = estimate_matf_alpha(cf, navs, factor_levels=factor_levels, rf_rate=rf,
                                  beta=beta, theta=0.0, dpi_threshold=0.8,
-                                 sigma_default=np.cov(np.log(factor_levels.resample('QE').last())
-                                                      .diff().dropna().values.T))
+                                 sigma_by_period={d: pd.DataFrame(np.eye(4) * .002,
+                                                                  index=beta.index, columns=beta.index)
+                                                  for d in quarter_ends})
     assert result.n_mature == 4
     assert np.isfinite(result.cap_weighted_alpha)
     assert set(result.vintage_alpha['vintage_label']) == {c.label for c in filter_mature(cohorts).values()}
+
+
+@pytest.mark.parametrize('field, bad', [('paid_in', -5.), ('dist', -5.), ('paid_in', np.inf)])
+def test_negative_gross_paid_in_cannot_disappear(field: str, bad: float) -> None:
+    dates = pd.date_range('2020-12-31', periods=3, freq='YE')
+    fields = dict(paid_in=np.array([100., 0., 0.]), dist=np.array([0., 0., 110.]))
+    fields[field][1] = bad
+    with pytest.raises(ValueError, match=f'{field}.*2021-12-31'):
+        CohortCashFlows('A', 2020, 1, dates, nav=np.zeros(3), **fields)
+
+
+@pytest.mark.parametrize('column, value', [('PaidIn(%)', 'oops'), ('Dist(%)', '-1'),
+                                           ('Valuation(%)', 'inf'), ('PeriodEndDate', 'bad')])
+def test_invalid_token_is_not_a_missing_cash_flow(column: str, value: str) -> None:
+    from io import StringIO
+
+    row = make_cohort_extract().iloc[:1].copy()
+    row[column] = value
+    with pytest.raises(ValueError, match='row 2'):
+        load_cohort_extract(StringIO(row.to_csv(index=False)))
+
+
+def test_same_day_gross_cash_is_conserved() -> None:
+    dates = pd.date_range('2020-03-31', periods=2, freq='QE')
+    cohort = CohortCashFlows('A', 2020, 1, dates, np.array([100., 0.]),
+                             np.array([30., 10.]), np.array([50., np.nan]))
+    cf, _ = cohorts_to_cash_flows({('A', 2020): cohort})
+    assert sorted(cf.loc[cf.date == dates[0], 'amount']) == [-100., 30.]
+    assert cf.groupby('date').amount.sum().tolist() == [-70., 10.]
+    assert np.isnan(cohort.tvpi) and np.isnan(cohort.residual_ratio)
+    empty = CohortCashFlows('A', 2020, 1, dates, cohort.paid_in, cohort.dist, np.full(2, np.nan))
+    assert pd.isna(empty.final_nav_date) and np.isnan(empty.tvpi)

@@ -22,7 +22,8 @@ import numpy as np
 import pandas as pd
 from typing import List, Tuple
 # qis / project
-from privateassets.matf._deflator import horizon_indices
+from privateassets.matf._deflator import complete_horizons, horizon_indices
+from privateassets.matf._factorlasso import sample_moments
 
 QUARTERS_PER_YEAR = 4
 # Below this annualised variance the series is not a market: gamma = mu / sigma^2
@@ -85,6 +86,7 @@ def kn24_benchmark_deflator(cf_dates: List[pd.Timestamp],
     if idx_t0 < 0:
         return out
 
+    in_panel &= complete_horizons(idx_t, idx_t0, cum_log_equity_excess, cum_log_rf)
     safe = np.where(in_panel, idx_t, 0)
     r_excess = cum_log_equity_excess[safe] - cum_log_equity_excess[idx_t0]
     rf_h = cum_log_rf[safe] - cum_log_rf[idx_t0]
@@ -125,16 +127,21 @@ def kn16_sdf_params(equity_excess_log_returns: pd.Series,
         ValueError: if fewer than two observations survive, or if the realised
             variance does not exceed ``MIN_ANNUAL_VARIANCE``.
     """
-    returns = pd.Series(equity_excess_log_returns).dropna()
+    returns = pd.Series(equity_excess_log_returns)
+    rates = pd.Series(rf_simple)
     if len(returns) < 2:
         raise ValueError(f"need at least 2 observations, got {len(returns)}")
 
-    sigma2_annual = float(returns.var(ddof=1)) * periods_per_year
+    if (not returns.index.equals(rates.index) or not returns.index.is_unique
+            or not returns.index.is_monotonic_increasing or not np.isfinite(returns).all()
+            or not np.isfinite(rates).all() or (rates <= -1).any()):
+        raise ValueError("expected complete aligned returns and finite rates greater than -1")
+    sigma2_annual = float(sample_moments(returns.to_frame(), periods_per_year=periods_per_year).iat[0, 0])
     if not sigma2_annual > MIN_ANNUAL_VARIANCE:
         raise ValueError(f"realised variance must exceed {MIN_ANNUAL_VARIANCE}, got "
                          f"{sigma2_annual!r}; gamma = mu / sigma^2 is not identified below it")
 
-    rf_annual = float(pd.Series(rf_simple).dropna().mean()) * periods_per_year
+    rf_annual = float(rates.mean()) * periods_per_year
     # The series is excess, so its lognormal mean IS the premium. No second subtraction.
     mu = float(returns.mean()) * periods_per_year + 0.5 * sigma2_annual
 
@@ -191,6 +198,7 @@ def kn16_gpme_deflator(cf_dates: List[pd.Timestamp],
     if idx_t0 < 0:
         return out
 
+    in_panel &= complete_horizons(idx_t, idx_t0, cum_log_equity_excess, cum_log_rf)
     safe = np.where(in_panel, idx_t, 0)
     r_excess = cum_log_equity_excess[safe] - cum_log_equity_excess[idx_t0]
     rf_h = cum_log_rf[safe] - cum_log_rf[idx_t0]

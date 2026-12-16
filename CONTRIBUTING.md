@@ -35,8 +35,8 @@ Out of scope — these will be declined, so please open an issue to discuss befo
 ## The licence boundary
 
 `privateassets` is MIT. The development branch's `factors` extra requires
-`factorlasso>=1.0.4.post1`, the first verified MIT FactorLasso release. Preserve
-dependency notices; historical GPL releases retain their licences.
+`factorlasso>=1.3.0` for covariance and factor estimation. Preserve dependency
+notices. Historical GPL releases retain their licences.
 The core install must stay importable and useful without optional estimators:
 no module may import `factorlasso` at import time, only inside the function that needs it.
 `test_factorlasso_is_imported_lazily_everywhere` enforces this, and CI runs both installs so

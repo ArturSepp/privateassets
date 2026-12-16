@@ -296,7 +296,9 @@ def fit_panel_ar1(series_list: SeriesList,  # demeaned return series, one per fu
         if np.var(x) < 1e-10:
             per_series[label] = None
             continue
-        per_series[label] = float(np.cov(y, x)[0, 1] / np.var(x))
+        # Fit the auxiliary AR slope directly. Preserve the legacy n/(n-1) reporting convention.
+        slope = np.linalg.lstsq((x - x.mean())[:, None], y - y.mean(), rcond=None)[0][0]
+        per_series[label] = float(slope * len(x) / (len(x) - 1))
         n_series += 1
 
     theta_raw = theta_hat

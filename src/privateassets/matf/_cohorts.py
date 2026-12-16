@@ -80,6 +80,18 @@ class CohortCashFlows:
             if len(values) != n:
                 raise ValueError(f"{name} has {len(values)} values against {n} dates "
                                  f"for {self.group!r} vintage {self.vintage}")
+            values = np.asarray(values, dtype=float)
+            invalid = np.isinf(values) | (values < 0)
+            if name != 'nav':
+                invalid |= np.isnan(values)
+            if invalid.any():
+                i = int(np.flatnonzero(invalid)[0])
+                raise ValueError(f"{self.label} invalid {name} at {self.dates[i]}: {values[i]!r}")
+            values = values.copy()
+            values.flags.writeable = False
+            object.__setattr__(self, name, values)
+        if self.dates.hasnans:
+            raise ValueError(f"missing date for {self.label}")
         if not self.dates.is_unique:
             raise ValueError(f"dates must be unique for {self.group!r} vintage {self.vintage}")
         if n and not self.dates.is_monotonic_increasing:
@@ -108,9 +120,16 @@ class CohortCashFlows:
 
     @property
     def final_nav_date(self) -> pd.Timestamp:
-        """date of the last reported valuation, or the last period end if none was."""
+        """date of the last reported valuation, or NaT if none was."""
         finite = np.flatnonzero(np.isfinite(self.nav))
-        return pd.Timestamp(self.dates[finite[-1]] if len(finite) else self.dates[-1])
+        return pd.Timestamp(self.dates[finite[-1]]) if len(finite) else pd.NaT
+
+    @property
+    def _eligible_nav(self) -> float:
+        cash = (self.paid_in > 0) | (self.dist > 0)
+        if (self.dates[cash] > self.final_nav_date).any():
+            return float('nan')
+        return self.final_nav
 
     @property
     def dpi(self) -> float:
@@ -122,15 +141,14 @@ class CohortCashFlows:
         """distributions plus residual valuation over paid-in."""
         if self.cum_paid_in <= 0:
             return float('nan')
-        residual = self.final_nav if np.isfinite(self.final_nav) else 0.0
-        return (self.cum_dist + residual) / self.cum_paid_in
+        return (self.cum_dist + self._eligible_nav) / self.cum_paid_in
 
     @property
     def residual_ratio(self) -> float:
         """residual valuation as a share of paid-in. Near zero means realised."""
         if self.cum_paid_in <= 0 or not np.isfinite(self.final_nav):
             return float('nan')
-        return self.final_nav / self.cum_paid_in
+        return self._eligible_nav / self.cum_paid_in
 
     def signed_flows(self) -> pd.Series:
         """net LP cash flow per period, ``d_t - c_t``, without the residual valuation.
@@ -179,25 +197,39 @@ def load_cohort_extract(path: Union[str, Path],
     Raises:
         ValueError: if a required column is absent, or ``scale`` is not positive.
     """
-    if scale <= 0:
+    if not np.isfinite(scale) or scale <= 0:
         raise ValueError(f"scale must be positive, got {scale!r}")
     source = {'group': group_col, 'band': band_col, 'vintage': vintage_col,
               'num_funds': num_funds_col, 'date': date_col,
               'paid_in': paid_in_col, 'dist': dist_col, 'nav': nav_col}
-    df = pd.read_csv(path, na_values=list(na_values), keep_default_na=True)
+    df = pd.read_csv(path, na_values=['', *na_values], keep_default_na=False)
     missing = [c for c in source.values() if c not in df.columns]
     if missing:
         raise ValueError(f"extract {path} is missing columns {missing}; got {list(df.columns)}")
 
     out = pd.DataFrame({name: df[col] for name, col in source.items()})
     out['date'] = pd.to_datetime(out['date'], errors='coerce')
-    out = out.dropna(subset=['group', 'band', 'vintage', 'date']).copy()
+    out['vintage'] = pd.to_numeric(out['vintage'], errors='coerce')
+    bad = (out[['group', 'band', 'vintage', 'date']].isna().any(axis=1)
+           | ~np.isfinite(out.vintage) | (out.vintage % 1 != 0))
+    if bad.any():
+        i = out.index[bad][0]
+        raise ValueError(f"invalid cohort or date at row {i + 2}: {df.at[i, date_col]!r}")
+    for key in ('event_id', 'ResultID'):
+        if key in df and df[key].dropna().duplicated().any():
+            raise ValueError(f"duplicate {key} in {path}")
     out['group'] = out['group'].astype(str)
     out['band'] = out['band'].astype(str)
     out['vintage'] = out['vintage'].astype(int)
     out['num_funds'] = pd.to_numeric(out['num_funds'], errors='coerce')
     for name in ('paid_in', 'dist', 'nav'):
-        out[name] = pd.to_numeric(out[name], errors='coerce') * scale
+        values = pd.to_numeric(out[name], errors='coerce') * scale
+        bad = out[name].notna() & (~np.isfinite(values) | (values < 0))
+        if bad.any():
+            i = out.index[bad][0]
+            raise ValueError(f"row {i + 2} {out.at[i, 'group']} {out.at[i, 'vintage']} "
+                             f"invalid {name} at {out.at[i, 'date']}: {out.at[i, name]!r}")
+        out[name] = values
     out['paid_in'] = out['paid_in'].fillna(0.0)
     out['dist'] = out['dist'].fillna(0.0)
     return out[COHORT_COLUMNS].sort_values(['group', 'band', 'vintage', 'date']).reset_index(drop=True)

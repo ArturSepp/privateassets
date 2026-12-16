@@ -1,6 +1,8 @@
 """Tests for the MATF multi-factor deflator and its point-in-time covariance."""
 
 # packages
+from importlib.util import find_spec
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -13,6 +15,8 @@ from privateassets.matf import (
     rolling_factor_covar,
 )
 from tests.synthetic_data import make_factor_levels, make_rf_quarterly
+
+needs_provider = pytest.mark.skipif(find_spec('factorlasso') is None, reason='needs [factors]')
 
 
 def _panel():
@@ -137,6 +141,7 @@ def test_deflator_requires_some_covariance():
                       quarter_ends=quarter_ends, beta=np.zeros(4))
 
 
+@needs_provider
 def test_rolling_covariance_is_point_in_time():
     """Truncating the panel after a date leaves that date's matrix unchanged.
 
@@ -149,6 +154,7 @@ def test_rolling_covariance_is_point_in_time():
     assert np.allclose(full[cutoff], truncated[cutoff], rtol=1e-8)
 
 
+@needs_provider
 def test_rolling_covariance_returns_one_square_matrix_per_rebalancing_date():
     levels = make_factor_levels()
     sigmas = rolling_factor_covar(levels)
@@ -177,6 +183,7 @@ def test_monthly_log_returns_rejects_a_non_datetime_index():
         factor_monthly_log_returns(pd.DataFrame({'a': [1.0, 2.0]}))
 
 
+@needs_provider
 def test_a_longer_span_gives_a_smoother_covariance_path():
     """A longer EWMA span varies less through time, which is what span means."""
     levels = make_factor_levels()
@@ -185,3 +192,27 @@ def test_a_longer_span_gives_a_smoother_covariance_path():
         series = np.array([np.trace(s) for _, s in sorted(sigmas.items())])
         return float(np.std(np.diff(series)))
     assert path_variation(120) < path_variation(24)
+
+
+def test_flow_cutoff_and_future_data() -> None:
+    grid = pd.date_range('2020-03-31', periods=4, freq='QE')
+    dates = [grid[-1] - pd.Timedelta(days=1), grid[-1], grid[-1] + pd.offsets.QuarterEnd()]
+    out = matf_deflator(dates, grid[0], np.zeros((4, 1)), np.zeros(4), grid,
+                        np.ones(1), sigma_default=np.zeros((1, 1)))
+    assert out[0] == out[1] == 1. and np.isnan(out[2])
+
+
+def test_deflator_rejects_a_hole_between_valid_endpoints() -> None:
+    grid = pd.date_range('2020-03-31', periods=4, freq='QE')
+    values = np.array([[0.], [np.nan], [.2], [.3]])
+    out = matf_deflator([grid[-1]], grid[0], values, np.zeros(4), grid, np.ones(1),
+                        sigma_default=np.zeros((1, 1)))
+    assert np.isnan(out[0])
+
+
+def test_dated_provider_hole_cannot_borrow_an_older_estimate() -> None:
+    grid = pd.date_range('2020-03-31', periods=3, freq='QE')
+    matrix = np.array([[.001]])
+    out = matf_deflator(list(grid), grid[0], np.zeros((3, 1)), np.zeros(3), grid, np.ones(1),
+                        sigma_by_quarter={grid[0]: matrix, grid[2]: matrix}, sigma_default=matrix)
+    assert np.isnan(out[1]) and out[0] == out[2] == 1.

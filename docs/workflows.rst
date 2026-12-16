@@ -104,8 +104,13 @@ after a vintage closes leaves its alpha unchanged to 1e-12, which
 construction — one beta over the whole panel — and ``provenance`` says so, because
 that caveat has to travel with the number.
 
-Pass ``beta=`` to price against a loading vector you already have instead of
-fitting one.
+Pass ``beta=`` to price against known exposures. In a core installation also
+supply ``sigma_by_period=``, a dictionary keyed by quarter end containing
+quarterly FactorLasso DataFrames with rows and columns in beta order.
+Inspect ``result.vintage_alpha`` for the failure reason and date. The
+``coverage`` entry in ``result.provenance`` reconciles paid-in capital.
+A missing cash rate or factor close inside the holding period invalidates
+that vintage. The preceding quarter's rate does not enter the horizon.
 
 The stages are also available individually.
 
@@ -258,9 +263,14 @@ and solves the same root-finding step:
                                    vintage_direct_alpha)
 
    quarter_ends = pd.DatetimeIndex(factor_levels.resample('QE').last().index)
-   quarterly = np.log(factor_levels.resample('QE').last()).diff().fillna(0.0)
+   # This low-level example assumes a complete grid. Check the actual observation dates first.
+   closes = factor_levels.resample('QE').last()
+   if not (np.isfinite(closes) & (closes > 0)).all().all():
+       raise ValueError("complete factor closes required")
+   quarterly = np.log(closes).diff()
+   quarterly.iloc[0] = 0.0
    cum_log_factor = factor_log_levels_panel(quarterly).values
-   cum_log_rf = np.log1p(rf_quarterly).cumsum().values
+   cum_log_rf = np.log1p(rf_quarterly.reindex(quarter_ends)).cumsum().values
    sigma_by_quarter = rolling_factor_covar(factor_levels)
 
    cf_v, rvpi_nav, rvpi_date, dates = cf_with_terminal_for_vintage(cf_g, nav_g)
@@ -275,3 +285,107 @@ and solves the same root-finding step:
 Passing a single benchmark's reciprocal index ratio as the deflator returns the
 classical Direct Alpha, to within root-finder tolerance. That reduction is
 pinned by ``test_vintage_direct_alpha_matches_direct_alpha_on_a_benchmark_deflator``.
+
+
+Dated valuation and break-even NAV
+-----------------------------------
+
+The break-even NAV is the residual that makes the adjusted present value of
+the investor's cash flows zero. Use one positive growth level for every
+settlement and one for the terminal date. The last date can repeat.
+The hurdle is an effective annual excess return in decimal units on
+ACT/365.25. This calculation needs no choice among possible IRR roots.
+
+.. code-block:: python
+
+   import pandas as pd
+   from privateassets.matf import break_even_nav, valuation_range
+
+   start, end = pd.to_datetime(['2019-12-31', '2020-12-31'])
+   dates = [start, end, end]
+   assert break_even_nav(dates, [-100., 20.], [1., 1., 1.]) == 80.
+   cash = pd.DataFrame(dict(fund='F', vintage_label='F', date=[start, end],
+                            amount=[-100., 20.], event_id=['call', 'payout']))
+   marks = pd.DataFrame([dict(fund='F', vintage_label='F', date=start, nav=100.,
+                              received_at=start, rights='common', currency='USD',
+                              fee_basis='net')])
+   flat = pd.Series(1., index=[start, end])
+   cases = valuation_range(cash, marks, cutoff=end, valuation_date=end,
+                           benchmark=flat, matf_levels=flat, low=70., base=80., high=90.,
+                           debt=40., advance_rate=.5, owner='Valuation team',
+                           deadline=pd.Timestamp('2021-01-08'), evidence='Debt statement')
+   assert cases.action.tolist() == ['review', 'passes', 'passes']
+
+With the last reported NAV of 100 and a distribution of 20, the cash-only
+reconciliation is 80. It remains provisional. At 70 the total value to
+paid-in ratio is 0.9, both alphas are negative and the facility has a
+shortfall of 5. A residual of 80 meets both thresholds exactly. At 90
+the facility has headroom of 5. A negative break-even NAV means earlier
+cash receipts already cover the hurdle.
+
+Use ``as_of_ledger`` to select information available at an inclusive cutoff.
+Keep revisions as separate rows with the original ``received_at`` and a new
+``revised_at``. Use a stable ``event_id`` for corrected cash. Each fund
+identifies one set of rights, currency and fee basis. The recorded NAV is
+post-settlement. The bridge adds later calls, subtracts later distributions
+and separates operating performance, repricing, financing, FX and the
+unexplained remainder. Dealing transfers are signed gains at the case
+price relative to the supported base value, before transaction fees.
+
+Freezing a decision
+~~~~~~~~~~~~~~~~~~~
+
+Supply the market data vintage actually available when the decision was
+made. The series index represents the observation date. Apply release
+filters upstream if observations can be restated. With quarterly
+reporting, the following example assumes a sufficiently long panel of
+funds, excess factor levels and a quarterly simple risk-free series.
+
+.. code-block:: python
+
+   from privateassets.matf import freeze_matf_review
+
+   review = freeze_matf_review(
+       cf, navs, factor_levels, rf_quarterly,
+       cutoff=decision_date, valuation_date=quarter_end,
+       benchmark=total_return_index, benchmark_id='policy_index',
+       premia=annual_log_excess_premia, premia_as_of=premia_date,
+       admission=0.25, fit_span=36, seed=1,
+   )
+   prices = review.valuation_range(
+       fund, low=low, base=base, high=high, owner=owner,
+       deadline=deadline, evidence=evidence,
+   )
+   refitted = review.refit_sensitivity(fund, low=low, base=base, high=high)
+
+Only use decisions from ``review.effective_from`` onward. Store
+``review.record`` securely. It contains ledger and market data, the
+smoothing coefficient, labelled exposures, benchmark, premia, settings,
+provider inputs and identifiers. The raw annual money-weighted alpha and
+the fraction admitted under the stated policy are separate fields.
+Conversion to a forward arithmetic return requires additional assumptions.
+
+The three prices reuse the frozen loadings and FactorLasso path. The
+optional refit changes the closing mark and fits loadings again. It
+requires the factors extra. Core users can freeze an externally priced
+review by supplying ``beta``, ``beta_source``, ``beta_as_of`` and labelled
+quarterly ``sigma_by_period`` from FactorLasso. Supply ``span=None`` in
+the panel estimator's ``fit_kwargs`` for equal weighting of both the fit
+and its bootstrap.
+
+Coverage and settlement conventions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``maturity_comparison`` on per-interest statistics to compare all
+priced interests, DPI above 0.8, residual NAV below 10% of paid-in
+capital and capital weighted by the realised share of total value.
+A realised loss may fail the DPI screen. The table counts excluded
+losses and identifies the subset without a usable price.
+
+For period aggregates, ``nav_implied_returns`` uses midpoint Modified
+Dietz weights. With an opening NAV of 100, a call of 100 and a closing
+NAV of 220 the period return is 20 / 150, or 13.3333%. With actual
+settlements and period-end marks, ``dated=True`` weights each flow by
+the fraction of calendar days remaining after settlement. A call on
+the closing date has zero weight. An earlier call increases capital at
+work and reduces this example's return.
