@@ -47,7 +47,7 @@ audit = ["pip-audit==2.10.1"]
 
 [project.urls]
 Homepage = "https://github.com/ArturSepp/privateassets"
-Documentation = "https://privateassets.readthedocs.io"
+Documentation = "https://privateassets.readthedocs.io/en/latest/"
 Repository = "https://github.com/ArturSepp/privateassets"
 Issues = "https://github.com/ArturSepp/privateassets/issues"
 Changelog = "https://github.com/ArturSepp/privateassets/blob/main/CHANGELOG.md"
