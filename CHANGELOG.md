@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.11.0.post1] - 2026-12-21
+
+### Fixed
+
+- Link directly to the [documentation](https://privateassets.readthedocs.io/en/latest/) from PyPI.
+  This post-release leaves the public API, calculations and dependencies unchanged.
+
 ## [0.11.0] - 2026-12-16
 
 ### Dated covariance provider

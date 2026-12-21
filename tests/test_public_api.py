@@ -288,7 +288,7 @@ def test_optimalportfolios_is_not_imported():
 
 
 def test_version_is_exposed():
-    assert re.fullmatch(r'\d+\.\d+\.\d+', privateassets.__version__)
+    assert re.fullmatch(r'\d+\.\d+\.\d+(?:\.post[1-9]\d*)?', privateassets.__version__)
 
 
 def test_the_release_triple_agrees():
