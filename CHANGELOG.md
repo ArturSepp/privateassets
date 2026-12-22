@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Require Docutils 0.23.1 or later to address CVE-2026-144963 and CVE-2026-144966.
+  Documentation builds use Python 3.13. Runtime Python support is unchanged.
+
 ## [0.11.0.post1] - 2026-12-21
 
 ### Fixed
