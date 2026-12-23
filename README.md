@@ -5,6 +5,8 @@
 Implemented in [privateassets](https://github.com/ArturSepp/privateassets).
 Software citation: [CITATION.cff](https://github.com/ArturSepp/privateassets/blob/main/CITATION.cff).
 
+[Publications and BibTeX](https://artursepp.github.io/ArturSepp/publications/?utm_source=github&utm_medium=readme&utm_campaign=privateassets&utm_content=publications) · [Research, talks and slides](https://artursepp.com/research/?utm_source=github&utm_medium=readme&utm_campaign=privateassets&utm_content=research)
+
 **Multi-factor money-weighted PME for private-asset cash flows: risk-adjusted alpha and factor exposures**
 
 You supply fund cash flows and NAVs together with benchmark levels for classical PME, or factor
