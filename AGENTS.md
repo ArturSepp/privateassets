@@ -161,10 +161,10 @@ pin to it.
 src/privateassets/      PUBLIC package. Estimator core only.
   matf/                 the method: PME measures, deflator, panel MLE
 tests/                  pytest suite and the synthetic panel
-papers/                 PRIVATE, git-ignored. Local paper workspaces and supporting documents.
+papers/                 PRIVATE, git-ignored. Paper workspaces with a venue.
 data/                   PRIVATE, git-ignored. Licensed inputs.
 outputs/                git-ignored. Generated artifacts.
-projects/               PRIVATE, git-ignored. Mandate engagements.
+projects/               PRIVATE, git-ignored. Mandate engagements, working papers and research projects.
 ```
 
 `projects/` and `data/` sit inside the working tree for convenience and are
