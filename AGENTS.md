@@ -93,6 +93,9 @@
 `privateassets` is a public library for private-asset return analytics. It is a
 sibling of `optimalportfolios`, not a child: it depends on `qis`, optionally on
 `factorlasso`, and imports nothing from `optimalportfolios`.
+It does not import `factormodels` either, by the owner's decision of 27 December 2026. A
+workflow that needs a FactorModels fit installs both packages and passes loadings as
+`beta`; the FactorModels handbook page "Consume a completed model" shows the call.
 
 ## OSS documentation standard
 
