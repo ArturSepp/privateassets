@@ -18,8 +18,10 @@ def provider() -> ModuleType:
     required = ('CovarianceRequest', 'estimate_rolling_factor_covariance',
                 'estimate_sample_covariance', 'estimate_covariance_scenarios',
                 'estimate_influence_covariance')
-    if not all(hasattr(factorlasso, name) for name in required):
-        raise ImportError("upgrade privateassets[factors] to use FactorLasso >= 1.3.0")
+    # Earlier providers expose the same functions but use a different variance convention.
+    version = getattr(factorlasso, '__version__', '0.0.0').partition('+')[0].partition('.post')[0]
+    if not all(hasattr(factorlasso, name) for name in required) or np.lib.NumpyVersion(version) < '2.1.0':
+        raise ImportError("upgrade privateassets[factors] to use FactorLasso >= 2.1.0")
     return factorlasso
 
 

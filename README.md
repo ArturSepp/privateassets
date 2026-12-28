@@ -92,7 +92,7 @@ pip install privateassets
 ```
 
 Automatic covariance estimation, KN16 calibration and fitted betas require the `factors` extra.
-The development lock selects FactorLasso 1.3.0 from PyPI. To install this version of
+The development lock selects FactorLasso 2.1.0 from PyPI. To install this version of
 PrivateAssets from a source checkout, use `pip install ".[factors]"` at the repository root.
 For the latest published PrivateAssets release, use the package name.
 
@@ -105,7 +105,7 @@ install, provide `beta` and labelled quarterly FactorLasso matrices in
 `sigma_by_period`. See [input checks and coverage](DATA_README.md#pricing-checks-and-exclusions).
 
 **Licence note.** This package is MIT. The `factors` extra requires
-`factorlasso>=1.3.0`. Earlier published GPL
+`factorlasso>=2.1.0`. Earlier published GPL
 FactorLasso releases retain their licences. The core PME and deflator paths remain usable
 without FactorLasso. Dependencies retain their own licences and notices, which the
 [supplemental third-party notices](THIRD_PARTY_NOTICES.md) retain for the reviewed Windows core
@@ -190,7 +190,7 @@ python examples/first_success.py
 Expected evidence for this release:
 
 ```text
-privateassets 0.11.0.post1: core PME calculation succeeded
+privateassets 0.12.0: core PME calculation succeeded
 ```
 
 See the [docs quickstart](https://privateassets.readthedocs.io/en/latest/quickstart.html) for the complete inputs and call, included from [`examples/first_success.py`](examples/first_success.py).
@@ -303,7 +303,7 @@ citation is:
   author = {Sepp, Artur},
   title = {privateassets: Multi-factor Money-weighted PME for Private-asset Cash Flows},
   year = {2026},
-  version = {0.11.0.post1},
+  version = {0.12.0},
   url = {https://github.com/ArturSepp/privateassets}
 }
 ```

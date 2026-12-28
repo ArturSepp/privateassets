@@ -1,6 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [0.12.0] - 2026-12-28
+
+PrivateAssets uses supplied quarterly `sigma_by_period` matrices unchanged.
+For automatic estimates, FactorLasso centres returns at each review and
+corrects for estimating the mean. At the default 60-month span, estimated
+variances rise by a factor of about 1.05 in long histories and by more
+near inception. Each factor needs at least two observed returns.
+
+### Changed
+
+- Require `factorlasso>=2.1.0` in the optional `factors` extra and check
+  the provider version before requesting covariance estimates.
 
 - Require QIS 6.4.1 or later for skewness and kurtosis calculations with single-precision prices.
 

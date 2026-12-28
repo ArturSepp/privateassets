@@ -35,7 +35,7 @@ Out of scope — these will be declined, so please open an issue to discuss befo
 ## The licence boundary
 
 `privateassets` is MIT. The development branch's `factors` extra requires
-`factorlasso>=1.3.0` for covariance and factor estimation. Preserve dependency
+`factorlasso>=2.1.0` for covariance and factor estimation. Preserve dependency
 notices. Historical GPL releases retain their licences.
 The core install must stay importable and useful without optional estimators:
 no module may import `factorlasso` at import time, only inside the function that needs it.

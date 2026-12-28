@@ -219,9 +219,9 @@ def test_factors_extra_requires_covariance_provider():
     assert match is not None, 'no factors extra declared in pyproject.toml'
     requirement = Requirement(match.group(1))
     assert requirement.name == 'factorlasso'
-    assert '1.3.0' in requirement.specifier, 'the verified dated provider must install'
-    for legacy in ('1.1.0', '1.2.0'):
-        assert legacy not in requirement.specifier, f'provider without dated estimates {legacy} accepted'
+    assert '2.1.0' in requirement.specifier, 'the corrected dated provider must install'
+    for legacy in ('1.1.0', '1.2.0', '1.3.0', '2.0.0'):
+        assert legacy not in requirement.specifier, f'provider without corrected variances {legacy} accepted'
     assert '1.0.4.post1' not in requirement.specifier
     for historical in ('0.10.1', '1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4'):
         assert historical not in requirement.specifier, f'pre-MIT release {historical} accepted'

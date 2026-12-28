@@ -20,7 +20,10 @@ Software citation: `CITATION.cff <https://github.com/ArturSepp/privateassets/blo
 - Day counts are ACT/365.25 throughout.
 - A cash-flow date before the factor panel starts returns NaN. It is not pinned
   to the first quarter end.
-- FactorLasso estimates covariances. The default span is 60 months.
+- FactorLasso estimates covariances with a default span of 60 months.
+  At each review it centres observed returns on their current weighted mean
+  and corrects for estimating it. Each factor needs two observed returns.
+  PrivateAssets uses supplied ``sigma_by_period`` matrices without rescaling.
   The deflator consumes quarterly matrices in factor order. The supplied
   path must cover each required payment close after the first estimate.
 - Missing benchmark levels, stale NAVs and missing required quarterly

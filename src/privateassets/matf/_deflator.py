@@ -125,7 +125,7 @@ def rolling_factor_covar(levels: pd.DataFrame,
                          span_months: int = DEFAULT_COVAR_SPAN_MONTHS,  # EWMA span in months
                          returns_freq: str = 'ME',  # frequency the returns are estimated at
                          rebalancing_freq: str = 'QE',  # frequency the matrices are sampled at
-                         demean: bool = True,  # subtract the rolling EWMA mean
+                         demean: bool = True,  # centre on the weighted mean at the review date
                          time_period: Optional[qis.TimePeriod] = None,  # None: the whole sample
                          ) -> Dict[pd.Timestamp, np.ndarray]:
     """point-in-time EWMA factor covariance, one matrix per rebalancing date.
@@ -139,7 +139,8 @@ def rolling_factor_covar(levels: pd.DataFrame,
         span_months: EWMA span in months.
         returns_freq: frequency the returns are estimated at.
         rebalancing_freq: frequency the matrices are sampled at.
-        demean: subtract the rolling EWMA mean.
+        demean: centre on the current weighted mean and correct for estimating it.
+            This requires two observed returns per factor. False keeps raw second moments.
         time_period: window to restrict the output to. None uses the whole sample.
 
     Returns:

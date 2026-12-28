@@ -23,7 +23,7 @@ Try the :doc:`offline KS-PME quickstart <quickstart>` to check the installation 
 synthetic cash flows. The core package supports KS-PME, Direct Alpha and deflator pricing
 with supplied factor exposures and dated quarterly matrices.
 
-PrivateAssets 0.11.0 requires Python 3.11.5 or newer. Older releases retain
+PrivateAssets 0.12.0 requires Python 3.11.5 or newer. Older releases retain
 their published Python requirements.
 
 .. _install-factors:
@@ -39,8 +39,8 @@ calibration or sign-constrained shrinkage estimates of fund exposures.
    pip install "privateassets[factors]"
 
 For the development version, run ``pip install ".[factors]"`` from the
-PrivateAssets repository root. The extra requires ``factorlasso>=1.3.0``.
-The development lock selects version 1.3.0 from PyPI.
+PrivateAssets repository root. The extra requires ``factorlasso>=2.1.0``.
+The development lock selects version 2.1.0 from PyPI.
 
 With a core installation, pass both ``beta`` and ``sigma_by_period`` for MATF pricing.
 Classical PME calculations remain available in core. Historical releases

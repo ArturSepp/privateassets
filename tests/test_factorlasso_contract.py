@@ -71,8 +71,28 @@ def test_legacy_provider_is_rejected_before_automatic_pricing() -> None:
 
     old = SimpleNamespace(compute_ewm=None, compute_ewm_covar=None, compute_hac_covariance=None)
     with patch.dict(sys.modules, {'factorlasso': old}):
-        with pytest.raises(ImportError, match='1.3.0'):
+        with pytest.raises(ImportError, match=r'2\.1\.0'):
             rolling_factor_covar(make_factor_levels())
+
+
+def test_provider_rejects_the_previous_dated_estimator() -> None:
+    """The 2.0 API has all the entry points but still uses the old variance convention."""
+    fl = pytest.importorskip('factorlasso')
+    with patch.object(fl, '__version__', '2.0.0'):
+        with pytest.raises(ImportError, match=r'2\.1\.0'):
+            rolling_factor_covar(make_factor_levels())
+
+
+def test_quarterly_covariance_matches_monthly_closes() -> None:
+    """Check all four factors from the first quarter, including weekend quarter ends."""
+    pytest.importorskip('factorlasso')
+    levels = make_factor_levels(start='2010-12-31', end='2014-12-31')
+    returns = np.log(levels.resample('ME').last()).diff().iloc[1:]
+    expected = returns.ewm(span=60).cov() * 3
+    actual = rolling_factor_covar(levels)
+    assert sorted(actual) == list(returns.index[returns.index.is_quarter_end])
+    for date, matrix in actual.items():
+        np.testing.assert_allclose(matrix, expected.loc[date], rtol=1e-10, atol=1e-15)
 
 
 def test_provider_called_and_invalid_result_rejected() -> None:
