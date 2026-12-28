@@ -6,10 +6,10 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.12' and sys_platform == 'win32'",
     "python_full_version < '3.12' and sys_platform == 'emscripten'",
@@ -550,7 +550,7 @@ wheels = [
 
 [[package]]
 name = "factorlasso"
-version = "1.3.0"
+version = "1.4.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cvxpy" },
@@ -561,9 +561,9 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/73/b3/8fe7cb20246ee6bce9a44b8b1babf414c73f36b80c3ccf00f89768b450b6/factorlasso-1.3.0.tar.gz", hash = "sha256:2416973bbfb6741fcc8789b3a2aacb23f71d8566024fc0782c4216fd02d64433", size = 494622, upload-time = "2026-12-16T06:03:08.527Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8b/5e/2cf8b8b81c7901a03b26b38041d42dc025235fb85bbbe2bf77ddb62c7bd4/factorlasso-1.4.2.tar.gz", hash = "sha256:7a84e2ad3afdcac5f9f884efdd8f61e0220fdb074d29b217358a38afa7906fc7", size = 504161, upload-time = "2026-12-19T06:51:35.381Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/26/1df1bb65ea3d624c4547cf6ac1b34e5505def96a3f36ad00893b166c8b16/factorlasso-1.3.0-py3-none-any.whl", hash = "sha256:0cd3ced6b879f4ddf99f8ac9d6a5eb3a002a0534f95935fb08c17cd26e191772", size = 308487, upload-time = "2026-12-16T06:03:06.96Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/f2/9c99cf25acd37a19031dcdbeb68bf55bed01fed6007c46c0bf4236991901/factorlasso-1.4.2-py3-none-any.whl", hash = "sha256:ba24a88586b71ebe425f532ab9eab2bd771c81960022cea1f94eb13a032dcb88", size = 311302, upload-time = "2026-12-19T06:51:34.04Z" },
 ]
 
 [[package]]
@@ -1304,10 +1304,10 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9a/80/db0b4559e57ec36362bedbb05530a87fafbcb6067708c946967a41d449e7/numpy-2.5.2.tar.gz", hash = "sha256:d482d171c406ae88c5b19cad3b6a1c4c5209f886ab74bc44c2c865c23f52d860", size = 20773161, upload-time = "2026-08-09T13:48:27.962Z" }
@@ -1936,7 +1936,7 @@ wheels = [
 
 [[package]]
 name = "qis"
-version = "6.4.1"
+version = "6.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "matplotlib" },
@@ -1951,9 +1951,9 @@ dependencies = [
     { name = "seaborn" },
     { name = "statsmodels" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cf/c6/4aa13265a109ff1de1850bf3ff093c870ca6c9c36b664aee1ce86bdccb97/qis-6.4.1.tar.gz", hash = "sha256:9d50cbb9c2a097c68aa80dd5642b021f7dcfd7241a7fb23b14bbecb38e114a50", size = 1750717, upload-time = "2026-12-22T23:58:01.498Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/f8/2b4039a816fed42ab98a3bd57dfab5e0163f2cf67cbfcbe1ab5d9f6df4f8/qis-6.5.0.tar.gz", hash = "sha256:adb17534685f37f6d971f7ddd0599111ac84da812321ff471f3c8b2c33af442d", size = 1752787, upload-time = "2026-12-23T14:48:01.905Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/e4/9b487750ea8743a1412282ec0fe43e5a40293e44668ae6aff31f7c21f0fe/qis-6.4.1-py3-none-any.whl", hash = "sha256:d43c07443045fcc3f65909989e4ad7edfa91f20e235c02143f7073e251921781", size = 2118067, upload-time = "2026-12-22T23:57:59.802Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/7b/b2a1102b221af78edf11925e9d15f584f8f7da64ea9b6d9b0e0480cadda0/qis-6.5.0-py3-none-any.whl", hash = "sha256:c695d7a45cc38afa850e3a5e769bd9c9a680ac956a1b59fb4af795d32bd313d5", size = 2120153, upload-time = "2026-12-23T14:48:00.269Z" },
 ]
 
 [[package]]
@@ -2103,10 +2103,10 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
