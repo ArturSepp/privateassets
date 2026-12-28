@@ -205,7 +205,7 @@ from a disclosure.
 <!-- ===== SHARED AGENT CORE (consumer variant) — begin =====
      Generated from SHARED_AGENT_CORE.md in the maintainer's project knowledge. Do not hand-edit
      between these markers — propose the change to the maintainer instead. Variants: builder
-     (qis) / consumer / standalone. Last synced 2026-12-28, agent core v1.7 -->
+     (qis) / consumer / standalone. Last synced 2026-12-28, agent core v1.8 -->
 
 ## Domain invariants
 
@@ -251,11 +251,12 @@ tracking error, information ratio, benchmark beta, marginal contribution, risk c
   `{date: covar}` dict constructs a covariance-only model); realised ex-post TE is
   `qis.compute_ewma_realised_tracking_error` (EWMA series), and whole-sample TE/IR scalars are
   `qis.compute_te_ir_errors`.
-- **Never invent a symbol.** If a function, class, or keyword argument is not in the export
-  list, it does not exist. Check in one line —
-  `python -c "import qis; print([n for n in dir(qis) if 'unsmooth' in n.lower()])"`;
-  `qis.api.CORE_API` is the documented core and `help(qis.<symbol>)` gives the arguments. Say a
-  symbol is missing rather than producing code that calls it.
+- **Never invent a symbol.** Set `$py` to the repository’s Python executable.
+  List all declared exports, including names loaded on demand, with
+  `& $py -c "import privateassets; print(privateassets.__all__)"`.
+  For QIS, use `& $py -c "import qis; print(qis.__all__)"`.
+  `qis.api.CORE_API` documents the core subset. Check keywords with `help(qis.<symbol>)`.
+  Report missing symbols before writing code that depends on them.
 - **If you genuinely must reimplement**, name the rejected stack symbol and why, in a comment on
   the line above the definition — that turns a silent divergence into a reviewable decision.
 - Never introduce `quantstats`, `pyfolio`, `empyrical`, `ffn`, `bt`, or an ad-hoc statistics
