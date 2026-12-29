@@ -292,7 +292,7 @@ def test_version_is_exposed():
 
 
 def test_the_release_triple_agrees():
-    """``__init__.py``, ``pyproject.toml`` and ``CITATION.cff`` state one version.
+    """The package, project metadata, citation and README state one version.
 
     A citation pointing at a version that was never released is a provenance
     defect, not a typo: it breaks the traceability from a number in a manuscript
@@ -312,6 +312,11 @@ def test_the_release_triple_agrees():
                       flags=re.MULTILINE)
     declared['CITATION.cff'] = match.group(1).strip('"\'') if match else None
 
+    readme = (repo_root / 'README.md').read_text(encoding='utf-8')
+    match = re.search(r'^privateassets (\S+): core PME calculation succeeded$', readme, re.MULTILINE)
+    declared['README example'] = match.group(1) if match else None
+    match = re.search(r'^\s*version\s*=\s*\{([^}]+)\}', readme, re.MULTILINE)
+    declared['README citation'] = match.group(1) if match else None
     assert len(set(declared.values())) == 1, f"versions disagree: {declared}"
 
 

@@ -10,7 +10,7 @@ which is a sibling rather than a parent.
 
 Importing this package has no side effects and reads nothing from disk.
 """
-__version__ = "0.12.0"
+__version__ = "0.13.0"
 
 from privateassets.matf._betas import ExpertPrior, PriorDiagnostics
 

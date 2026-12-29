@@ -113,9 +113,20 @@ from privateassets.matf._panel_mle import (
 )
 
 from privateassets.matf._review import FrozenReview, freeze_matf_review
+from privateassets.matf._calibration import (
+    CalibrationTables, LagSumLoading, ResidualAlpha, calibrate_strategies,
+    calibration_sample, lag_sum_loading, residual_alpha,
+)
 from privateassets.matf._valuation import as_of_ledger, break_even_nav, maturity_comparison, valuation_range
 
 __all__ = [
+    'CalibrationTables',
+    'LagSumLoading',
+    'ResidualAlpha',
+    'calibrate_strategies',
+    'calibration_sample',
+    'lag_sum_loading',
+    'residual_alpha',
     'FrozenReview',
     'freeze_matf_review',
     'as_of_ledger',

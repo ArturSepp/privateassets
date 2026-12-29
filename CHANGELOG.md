@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0] - Unreleased
+
+Add quarterly strategy calibration in `privateassets.matf`. Use
+`calibration_sample` to cut a ledger by vintage and observation date,
+`lag_sum_loading` for weighted distributed lags, and `residual_alpha` for
+annual time-weighted residual statistics. `calibrate_strategies` combines
+these with stand-alone and caller-configured joint fits. Estimation uses
+the optional `factors` extra. Existing call signatures are unchanged.
+
 ## [0.12.0] - 2026-12-28
 
 PrivateAssets uses supplied quarterly `sigma_by_period` matrices unchanged.

@@ -190,7 +190,7 @@ python examples/first_success.py
 Expected evidence for this release:
 
 ```text
-privateassets 0.12.0: core PME calculation succeeded
+privateassets 0.13.0: core PME calculation succeeded
 ```
 
 See the [docs quickstart](https://privateassets.readthedocs.io/en/latest/quickstart.html) for the complete inputs and call, included from [`examples/first_success.py`](examples/first_success.py).
@@ -303,7 +303,7 @@ citation is:
   author = {Sepp, Artur},
   title = {privateassets: Multi-factor Money-weighted PME for Private-asset Cash Flows},
   year = {2026},
-  version = {0.12.0},
+  version = {0.13.0},
   url = {https://github.com/ArturSepp/privateassets}
 }
 ```
