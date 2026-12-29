@@ -327,7 +327,8 @@ def _one_date(units: Mapping[str, Source], date: pd.Timestamp, review: pd.Timest
                     beta = pd.Series([lag.loading], index=price.columns)
                     yield _statistics(key, pooled, pooled.index, cap, beta, lag.intercept, np.nan, price,
                                       cash, equity_sigma, window, se=lag.se,
-                                      multiplier=np.sqrt((lag.observations - 8) / lag.observations))
+                                      multiplier=(np.sqrt((lag.observations - 8) / lag.observations)
+                                                  if window is None else np.nan))
             key = dict(**row, estimator='standalone')
             if not can_fit_theta or aligned < max(4, warmup + 2):
                 yield _missing(key, levels.columns, cap, 'insufficient_observations')
@@ -336,7 +337,10 @@ def _one_date(units: Mapping[str, Source], date: pd.Timestamp, review: pd.Timest
                                          fit_kwargs={**fit_kwargs, 'span': window})
             fit = answer.betas
             y = answer.unsmoothed_returns
-            residual = (y - x.reindex(y.index) @ fit.beta).dropna()
+            rates = cash.reindex(y.index)
+            if (y <= -1).any() or (rates <= -1).any() or not np.isfinite(rates).all():
+                raise ValueError("invalid stand-alone response or cash rate")
+            residual = (np.log1p(y) - np.log1p(rates) - x.reindex(y.index) @ fit.beta).dropna()
             yield _statistics(key, pooled, residual.index, cap, fit.beta, fit.alpha_const, answer.theta,
                               levels, cash, sigma, window, residual=residual, prior=fit.prior)
             if window is not None and unit in joint_units:
@@ -404,7 +408,10 @@ def calibrate_strategies(units: Mapping[str, Source], reviews: Mapping[pd.Timest
 
     Returns:
         Four frames. Regression counts use actual fit support. Time-weighted alphas
-        use reported returns. Missing estimates carry a status in the alpha table.
+        use reported returns. Both factor fits report alpha_fit on unsmoothed log
+        returns over cash, annualized by compounding the quarterly mean four times.
+        Each intercept retains the fit's original response basis. Only equal-weight
+        six-lag rows carry se_to_paper. Missing estimates carry a status in the alpha table.
         Each covariance quarter records the first applicable review.
 
     Raises:

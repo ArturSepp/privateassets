@@ -221,3 +221,35 @@ def test_calibration_rejects_fixed_parameters(parameter: str) -> None:
         0., index=args['levels'].columns)
     with pytest.raises(ValueError, match=parameter):
         matf.calibrate_strategies(**args)
+
+
+def test_standalone_alpha_fit_over_cash() -> None:
+    args = _case()
+    args['joint_units'] = []
+    date, = args['reviews']
+    levels = args['levels'].loc[:date]
+    cash = args['rf_rate'].loc[:date]
+    ledger = matf.calibration_sample(args['units']['A'], date, first_vintage=2004, max_quarters=40)
+    changes = np.log(levels.resample('QE').last()).diff()
+    result = matf.calibrate_strategies(**args)
+    rows = result.alphas.query("estimator == 'standalone'").set_index('weighting')
+    for label, span in [('equal', None), ('ewma20', 20)]:
+        fit = matf.estimate_matf_alpha(*ledger, levels, cash, sigma_by_period=args['sigma_by_period'],
+                                       fit_kwargs={'span': span})
+        y = fit.unsmoothed_returns
+        excess = np.log((1 + y) / (1 + cash.loc[y.index]))
+        residual = excess - changes.loc[y.index].dot(fit.betas.beta)
+        mean = residual.mean() if span is None else residual.ewm(span=span, adjust=True).mean().iloc[-1]
+        assert rows.at[label, 'alpha_fit'] == pytest.approx(np.expm1(4 * mean), abs=1e-12, rel=0)
+        assert rows.at[label, 'intercept'] == fit.betas.alpha_const
+
+
+def test_paper_multiplier_only_for_equal_lags() -> None:
+    result = matf.calibrate_strategies(**_case())
+    keys = ['data_date', 'strategy', 'estimator', 'weighting']
+    rows = result.betas.merge(result.alphas[keys + ['quarters']], on=keys, validate='many_to_one')
+    eligible = rows.estimator.eq('six_lag') & rows.weighting.eq('equal')
+    assert eligible.sum() == 1
+    assert rows.se_to_paper.notna().equals(eligible)
+    n = rows.loc[eligible, 'quarters'].item()
+    assert rows.loc[eligible, 'se_to_paper'].item() == pytest.approx(np.sqrt((n - 8) / n))

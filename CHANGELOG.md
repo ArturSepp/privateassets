@@ -9,6 +9,10 @@ annual time-weighted residual statistics. `calibrate_strategies` combines
 these with stand-alone and caller-configured joint fits. Estimation uses
 the optional `factors` extra. Existing call signatures are unchanged.
 
+Both stand-alone and joint fits report `alpha_fit` on unsmoothed log returns
+over cash. Each intercept retains the original response basis. Only
+equal-weight six-lag loadings include the `se_to_paper` multiplier.
+
 ## [0.12.0] - 2026-12-28
 
 PrivateAssets uses supplied quarterly `sigma_by_period` matrices unchanged.
