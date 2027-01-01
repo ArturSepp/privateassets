@@ -16,7 +16,8 @@
     "option_chain_analytics",
     "stochvolmodels",
     "trendfollowing",
-    "vanilla_option_pricers"
+    "vanilla_option_pricers",
+    "vol_trading_strats"
   ],
   "optional_adapters": [],
   "development_imports": []
