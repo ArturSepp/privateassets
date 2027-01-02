@@ -23,7 +23,7 @@ Try the :doc:`offline KS-PME quickstart <quickstart>` to check the installation 
 synthetic cash flows. The core package supports KS-PME, Direct Alpha and deflator pricing
 with supplied factor exposures and dated quarterly matrices.
 
-PrivateAssets 0.12.0 requires Python 3.11.5 or newer. Older releases retain
+PrivateAssets 0.13.0 requires Python 3.11.5 or newer. Older releases retain
 their published Python requirements.
 
 .. _install-factors:

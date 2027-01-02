@@ -1,6 +1,8 @@
 # Changelog
 
-## [0.13.0] - Unreleased
+## [Unreleased]
+
+## [0.13.0] - 2027-01-02
 
 Add quarterly strategy calibration in `privateassets.matf`. Use
 `calibration_sample` to cut a ledger by vintage and observation date,

@@ -299,10 +299,10 @@ Machine-readable metadata is available in [`CITATION.cff`](CITATION.cff). A copy
 citation is:
 
 ```bibtex
-@software{sepp2026privateassets,
+@software{sepp2027privateassets,
   author = {Sepp, Artur},
   title = {privateassets: Multi-factor Money-weighted PME for Private-asset Cash Flows},
-  year = {2026},
+  year = {2027},
   version = {0.13.0},
   url = {https://github.com/ArturSepp/privateassets}
 }
