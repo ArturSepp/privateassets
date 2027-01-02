@@ -40,7 +40,11 @@ calibration or sign-constrained shrinkage estimates of fund exposures.
 
 For the development version, run ``pip install ".[factors]"`` from the
 PrivateAssets repository root. The extra requires ``factorlasso>=2.1.0``.
-The development lock selects version 2.1.0 from PyPI.
+The development lock selects QIS 6.6.1 and FactorLasso 2.2.1 from PyPI.
+
+For workflows that fit a model outside PrivateAssets and pass its loadings as
+``beta``, the opt-in ``downstream`` dependency group locks FactorModels 0.10.0.
+Neither the core install nor the ``factors`` extra installs FactorModels.
 
 With a core installation, pass both ``beta`` and ``sigma_by_period`` for MATF pricing.
 Classical PME calculations remain available in core. Historical releases

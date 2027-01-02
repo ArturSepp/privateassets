@@ -550,7 +550,7 @@ wheels = [
 
 [[package]]
 name = "factorlasso"
-version = "2.1.0"
+version = "2.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cvxpy" },
@@ -561,9 +561,30 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/70/c7/1ce84e0511ea8fce2619f6661ca0086b7ece159d3c457da01db03d009dcf/factorlasso-2.1.0.tar.gz", hash = "sha256:fb753e4fc636120a0031ba9686ffc71995ded29cd922d4e1754d29bcdf50d546", size = 515554, upload-time = "2026-12-28T09:24:56.506Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1a/51/d5ebca1bad05977b3ca2dc19aa7095ab03837c4e437c1bd636377c0b3a59/factorlasso-2.2.1.tar.gz", hash = "sha256:49b00a5ace25d82abe6a0504e073e153124955f8ac3c5db58a21e551c6950973", size = 522126, upload-time = "2026-12-31T20:29:51.001Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6d/29/f3f8b90a18b78a28f2dc548ce6a9b146c32973c924865695579fd1d7e804/factorlasso-2.1.0-py3-none-any.whl", hash = "sha256:84b3a170f53d4f0def2b85df4882b702e33b96116829e0be6b77dea9e37dd8f4", size = 316922, upload-time = "2026-12-28T09:24:54.717Z" },
+    { url = "https://files.pythonhosted.org/packages/92/90/c04cf812bc7b8349e5c76946e4256f248a17ad96bd1ed16649983af6c621/factorlasso-2.2.1-py3-none-any.whl", hash = "sha256:fdd2920a1d483d3fb31631c60f1adee2b3c91404b00dcecb730f6de8d1d4bf04", size = 320434, upload-time = "2026-12-31T20:29:49.509Z" },
+]
+
+[[package]]
+name = "factormodels"
+version = "0.10.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "factorlasso" },
+    { name = "matplotlib" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pandas" },
+    { name = "pillow" },
+    { name = "pyyaml" },
+    { name = "qis" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c3/82/904addece8bcd1e0c9b4d4157910903fa0db5d8d40b685ac46b6bcd20da4/factormodels-0.10.0.tar.gz", hash = "sha256:81f6ebcc25b065787d9a9e576c1b4cd3dbd9f8edd3216eb4ec2a7a5cbf5ede77", size = 1027045, upload-time = "2026-12-30T05:44:32.31Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/31/00/89bedbcad4dd951474fb2cbd86f1e78aa120512e54ca8c93177c4e3a6022/factormodels-0.10.0-py3-none-any.whl", hash = "sha256:c3e4a7713d1140786cfc494eb259f5142edda1c144c52a3cfd24531e56501d37", size = 367260, upload-time = "2026-12-30T05:44:31.135Z" },
 ]
 
 [[package]]
@@ -1734,6 +1755,9 @@ plot = [
 audit = [
     { name = "pip-audit" },
 ]
+downstream = [
+    { name = "factormodels" },
+]
 lint = [
     { name = "ruff" },
 ]
@@ -1759,6 +1783,7 @@ provides-extras = ["factors", "excel", "plot", "docs"]
 
 [package.metadata.requires-dev]
 audit = [{ name = "pip-audit", specifier = "==2.10.1" }]
+downstream = [{ name = "factormodels", specifier = ">=0.10.0" }]
 lint = [{ name = "ruff", specifier = ">=0.6" }]
 test = [
     { name = "openpyxl", specifier = ">=3.1" },
@@ -1939,7 +1964,7 @@ wheels = [
 
 [[package]]
 name = "qis"
-version = "6.5.0"
+version = "6.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "matplotlib" },
@@ -1954,9 +1979,9 @@ dependencies = [
     { name = "seaborn" },
     { name = "statsmodels" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/f8/2b4039a816fed42ab98a3bd57dfab5e0163f2cf67cbfcbe1ab5d9f6df4f8/qis-6.5.0.tar.gz", hash = "sha256:adb17534685f37f6d971f7ddd0599111ac84da812321ff471f3c8b2c33af442d", size = 1752787, upload-time = "2026-12-23T14:48:01.905Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2a/07/2e789d5f810cc734de4ab7a6f9eaaf38eda9bbe18b93d9809c5c30a48f4d/qis-6.6.1.tar.gz", hash = "sha256:6374581beca41d3188ea5499169a920f8cd6cea7ccc15b120d2b60d2b2dc1239", size = 1842339, upload-time = "2026-12-30T13:00:23.519Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fd/7b/b2a1102b221af78edf11925e9d15f584f8f7da64ea9b6d9b0e0480cadda0/qis-6.5.0-py3-none-any.whl", hash = "sha256:c695d7a45cc38afa850e3a5e769bd9c9a680ac956a1b59fb4af795d32bd313d5", size = 2120153, upload-time = "2026-12-23T14:48:00.269Z" },
+    { url = "https://files.pythonhosted.org/packages/30/29/ea212d03d1170aead3279e7a35be10665dc24f8fa37d6f3180225fac99d8/qis-6.6.1-py3-none-any.whl", hash = "sha256:58ce3444100382bf022b71d70f9fb396932cfd20e1c9b35bc0e55ccfa9d181ac", size = 2225361, upload-time = "2026-12-30T13:00:21.423Z" },
 ]
 
 [[package]]

@@ -92,8 +92,8 @@ pip install privateassets
 ```
 
 Automatic covariance estimation, KN16 calibration and fitted betas require the `factors` extra.
-The development lock selects FactorLasso 2.1.0 from PyPI. To install this version of
-PrivateAssets from a source checkout, use `pip install ".[factors]"` at the repository root.
+The development lock selects QIS 6.6.1 and FactorLasso 2.2.1 from PyPI.
+To install PrivateAssets from a source checkout, use `pip install ".[factors]"` at the repository root.
 For the latest published PrivateAssets release, use the package name.
 
 ```bash

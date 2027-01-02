@@ -49,6 +49,8 @@ docs = [
 test = ["pytest>=8.0", "openpyxl>=3.1"]
 lint = ["ruff>=0.6"]
 audit = ["pip-audit==2.10.1"]
+# For downstream workflows that supply fitted beta to PrivateAssets.
+downstream = ["factormodels>=0.10.0"]
 
 [project.urls]
 Homepage = "https://github.com/ArturSepp/privateassets"
